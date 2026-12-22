@@ -905,6 +905,7 @@ if(viewerPage){
  new MutationObserver(status).observe(get('compare-status'),{childList:true,subtree:true,characterData:true});
  new MutationObserver(status).observe(get('region-summary'),{childList:true,subtree:true,characterData:true});
  mode.addEventListener('change',status);
+ new MutationObserver(status).observe(get('combined'),{attributes:true,attributeFilter:['hidden']});
  const fit=()=>{const top=bar.offsetHeight;root.style.marginTop=top+'px';root.style.width=Math.max(100,Math.min(innerWidth,36+Math.max(1,innerHeight-top-48)*mapWidth/mapHeight))+'px';mapViewport.style.maxHeight=(innerHeight-top)+'px';draw();};
  window.addEventListener('resize',fit);new ResizeObserver(fit).observe(bar);
  window.addEventListener('message',async event=>{

@@ -2,7 +2,7 @@
 const BT=(()=>{
   const base=new URL('../',document.currentScript.src);
   const routes={arena:['Practice arena','arena/'],editor:['Map editor','map-editor/'],analyser:['Map analyser','map-analyser/'],
-    player:['Replay player','replay-player/'],library:['Replay library','replay-player/#library'],projectiles:['Projectile analyser','projectile-analyser/'],theme:['Theme editor','theme-editor/']};
+    player:['Replay player','replay-player/'],library:['Local library','replay-player/#library'],projectiles:['Projectile analyser','projectile-analyser/'],theme:['Theme editor','theme-editor/']};
   const url=id=>new URL(routes[id][1],base);
   const host=document.querySelector('bt-tools').attachShadow({mode:'open'});
   host.innerHTML=`<link rel="stylesheet" href="${base}shared/motion.css"><style>

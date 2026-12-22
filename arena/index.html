@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="../shared/base.css?v=4">
 <script src="../shared/page.js"></script>
 <link rel="stylesheet" href="arena.css">
+<link rel="stylesheet" href="../shared/map-library.css">
 </head>
 <body data-tool="arena">
 <main>
@@ -15,6 +16,20 @@
   <button id="pause" hidden aria-label="Pause" title="Pause (Esc)">
     <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="2" width="3" height="12" rx="1"/><rect x="10" y="2" width="3" height="12" rx="1"/></svg>
   </button>
+  <div id="match" hidden>
+    <div id="tally" aria-label="Team scores"><strong id="player">Blue <b id="blue">0</b></strong> · <strong id="bot"><b id="red">0</b> Red</strong></div>
+    <select id="camera" hidden aria-label="Spectator camera"></select>
+    <button id="returnToTank" hidden>Return to tank</button>
+  </div>
+  <aside id="chat" hidden aria-label="Arena chat">
+    <div id="messages" role="log" aria-label="Messages and match events"></div>
+    <button id="chatOpen">Chat · Enter</button>
+    <form id="compose" hidden>
+      <small id="scope">Local chat · Arena tabs in this browser</small>
+      <input id="message" maxlength="200" aria-label="Chat message" placeholder="Message or /help" autocomplete="off">
+      <button>Send</button>
+    </form>
+  </aside>
   <div id="state" role="status" hidden></div>
   <div id="overlay">
     <section>
@@ -23,41 +38,78 @@
         <bt-tools></bt-tools>
       </header>
       <h1 id="heading">Practice arena</h1>
-      <div id="score" hidden><strong id="player">You <b id="blue">0</b></strong> · <strong id="bot"><b id="red">0</b> Bot</strong></div>
+      <div id="lineup">You on Blue · 1 red bot</div>
+      <button id="chooseMap">Map · Tower</button>
       <button id="play">Start practice</button>
       <div class="controls">
         <button id="settings">Settings</button>
+        <button id="spectate">Spectate</button>
         <button id="reset" hidden>Restart</button>
         <a id="theme" href="../theme-editor/" target="_blank" rel="noopener">Theme · Default</a>
       </div>
-      <footer>WASD to move · Hold click to fire<br>G + drag to move the bot · Esc to pause</footer>
+      <div id="recording" hidden>
+        <div id="replayStatus" role="status"></div>
+        <div class="controls">
+          <a id="watchReplay" target="_blank" rel="noopener">Watch replay ↗</a>
+          <button id="saveReplay">Save a copy</button>
+        </div>
+      </div>
+      <footer id="help">WASD to move · Hold click to fire<br>G + drag to move a bot · Enter to chat</footer>
     </section>
   </div>
 </main>
+<dialog id="mapPicker" aria-label="Map library">
+  <div class="rowActions"><h2>Maps</h2><button id="closeMaps">Close</button></div>
+  <map-library></map-library>
+</dialog>
 <dialog id="timers" aria-labelledby="settingsTitle">
   <form>
     <h2 id="settingsTitle">Arena settings</h2>
+    <label>Your role <select id="role"><option value="b">Play on Blue</option><option value="r">Play on Red</option><option value="spectate">Spectate</option></select></label>
+    <div class="options bot-count">
+      <label>Blue bots <input id="blueBots" type="number" required min="0" step="1" value="0"></label>
+      <label>Red bots <input id="redBots" type="number" required min="1" step="1" value="1"></label>
+    </div>
+    <p id="teamError" role="alert" hidden></p>
     <div class="options">
-    <label>Follow distance (blocks) <input id="range" type="number" required min="1" max="25" step=".1" value="5"></label>
-    <label>Attack rhythm (seconds) <input id="rhythm" type="number" required min="0.1" max="10" step=".05" value="0.5"></label>
     <label>Respawn (seconds) <input id="delay" type="number" required min="0" max="60" step=".1" value="5"></label>
     <label>Protection (seconds) <input id="shield" type="number" required min="0" max="60" step=".1" value="4"></label>
     </div>
+    <div class="rowActions"><h3>Bot profiles</h3><select id="profile" aria-label="Edit bot profile"></select></div>
+    <p id="profileHint">Shared settings apply to bots without custom traits.</p>
+    <div id="profileFields" hidden>
+      <label>Name <input id="botName" maxlength="24" autocomplete="off"></label>
+      <label class="dodge">Custom traits <input id="customTraits" type="checkbox"></label>
+    </div>
+    <fieldset id="traits">
+    <div class="options">
+    <label>Follow distance (blocks) <input id="range" type="number" required min="1" max="25" step=".1" value="5"></label>
+    <label>Attack rhythm (seconds) <input id="rhythm" type="number" required min="0.1" max="10" step=".05" value="0.5"></label>
+    </div>
+    <label class="dodge">Dodge incoming shots <input id="dodge" type="checkbox" checked></label>
     <div class="rowActions"><h3>Attack cycle</h3><button type="button" id="defaults">Reset cycle</button></div>
-    <p>Each row fires together, up to five shots total. The bot waits for enough free slots. Snipers charge the whole row for 0.5 s.</p>
+    <p>Each bot follows this cycle independently. Each row fires together, up to five shots per bot. The bot waits for enough free slots. Snipers charge the whole row for 0.5 s.</p>
     <div class="attacks">
       <div class="attack labels"><span>#</span><span>Sniper</span><span>Regular</span><span>Rapid</span></div>
       <div id="cycle"></div>
     </div>
     <button type="button" id="add">+ Add attack</button>
+    </fieldset>
     <div class="actions"><button type="button" id="cancel">Cancel</button> <button class="apply">Apply and restart</button></div>
   </form>
 </dialog>
 <script src="../shared/storage.js"></script>
+<script src="../map-analyser/vendor/map-model.js"></script>
+<script src="../arena/maps.js"></script>
+<script src="../shared/map-library.js"></script>
 <script src="../shared/tools.js?v=6"></script>
 <script src="../shared/projectiles.js?v=8"></script>
 <script src="../shared/theme.js?v=8"></script>
+<script src="profiles.js"></script>
 <script src="simulation.js"></script>
+<script src="../shared/arena-replays.js"></script>
+<script src="recorder.js"></script>
+<script src="chat.js"></script>
 <script src="arena.js"></script>
 </body>
 </html>

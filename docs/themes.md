@@ -36,7 +36,7 @@ Run `node --test` for regression tests. The [storage check](http://127.0.0.1:550
 
 Use **Preview projectile** or select a projectile assignment to see it in the live preview. **Show radius outline** overlays half the client sprite width in mint. In replay playback use **Display and shortcuts** → **Projectile radius outlines**. Imported themes keep their existing crop, anchor, rotation and scale. Scale affects artwork only.
 
-| Weapon | Estimated wall radius | Sprite size at scale 1 |
+| Weapon | Hitbox radius | Sprite size at scale 1 |
 | --- | ---: | ---: |
 | Regular, rapid, shotgun | 5.5 | 11 |
 | Minigun | 5.5 | 8 |
@@ -46,4 +46,4 @@ Use **Preview projectile** or select a projectile assignment to see it in the li
 | Bomb | 22.5 | 48 |
 | Sniper | 2.5 | 5 beam width |
 
-100 units make one block. Sprite sizes follow the supplied client code, with the sniper rendered separately as a beam. Bombs use the replay's recorded block size when available, plus three units for artwork. The editor uses the default 0.45-block diameter. The built-in art uses these client dimensions. The map analyser still uses the estimated wall radii. **Effect / Sniper** takes priority over **Projectile / Sniper**.
+100 units make one block. Sprite sizes follow the supplied client code, with the sniper rendered separately as a beam. Bombs use the replay's recorded block size when available, plus three units for artwork. The editor uses the default 0.45-block diameter. The built-in art uses these client dimensions. The map analyser uses projectile hitbox radii. Grenade and bottle radii are provisional, and flashbang uses the same estimate. All other listed radii are developer-confirmed. **Effect / Sniper** takes priority over **Projectile / Sniper**.

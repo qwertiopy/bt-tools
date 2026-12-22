@@ -1,0 +1,13 @@
+map-library{display:block}
+.library-tabs,.map-list>div{display:flex;align-items:center;gap:8px}
+.library-tabs{margin-bottom:16px;border-bottom:1px solid var(--edge);padding-bottom:8px}
+.library-tabs button[aria-pressed=true],#chooseMap{color:var(--mint);background:var(--control)}
+#chooseMap{width:100%;margin-bottom:8px;overflow-wrap:anywhere}
+map-library p,.map-list small{display:block;color:var(--muted);font-size:13px}
+map-library p{margin:10px 0}
+.map-list{max-height:48dvh;overflow:auto}
+.map-list>div{padding:10px 0;border-top:1px solid var(--edge)}
+.map-list>div>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.map-list button{padding:7px 9px}
+.map-list button:last-child{color:var(--mint)}
+map-library .import-map{background:var(--mint);color:var(--bg);font-weight:650}

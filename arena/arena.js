@@ -1,7 +1,8 @@
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
 const ui=id=>document.getElementById(id);
 const keys=new Set();
-let game=Arena.create(),playing=false,started=false,aim=null,fire=false;
+let arena=Arena,mapName='Tower',recording=null;
+let game=arena.create(BotProfiles.load()),playing=false,started=false,aim=null,fire=false;
 let previous=0,credit=0,clicked=false;
 let drag=null;
 const botWeapons=[7,0,3];
@@ -10,11 +11,21 @@ function counts(row){
 }
 // Match the replay camera's 9.9-block height on desktop.
 let scale=1;
+function cameraTarget(){
+  return game.player||game.bots[ui('camera').selectedIndex-1];
+}
+function setCamera(){
+  const focus=cameraTarget();
+  scale=focus?Math.min(canvas.height/990,canvas.width/1200):
+    Math.min(canvas.height/(arena.map.length*100+180),canvas.width/(arena.map[0].length*100+120));
+  const x=focus?.x??arena.map[0].length*50,y=focus?.y??arena.map.length*50;
+  ctx.setTransform(scale,0,0,scale,canvas.width/2-x*scale,canvas.height/2-y*scale);
+}
+ui('camera').onchange=()=>{ui('camera').blur();render()};
 function resize(){
   const ratio=window.devicePixelRatio||1;
   canvas.width=Math.round(canvas.clientWidth*ratio);
   canvas.height=Math.round(canvas.clientHeight*ratio);
-  scale=Math.min(canvas.height/990,canvas.width/1200);
   render();
 }
 window.addEventListener('resize',resize);
@@ -27,13 +38,13 @@ function ring(tank,r,color,width){
   ctx.stroke();
 }
 function render(){
-  const {player,bot,dead,wait,lock,shield,score}=game;
+  const {player,bots,score}=game;
   const fx=theme.colors.effects;
   ctx.setTransform(1,0,0,1,0,0);
   ctx.fillStyle=theme.colors.hud.exportBackground;
   ctx.fillRect(0,0,canvas.width,canvas.height);
-  ctx.setTransform(scale,0,0,scale,canvas.width/2-player.x*scale,canvas.height/2-player.y*scale);
-  drawMap(Arena.map);
+  setCamera();
+  drawMap(arena.map);
   for(const item of game.pickups){
     if(item.delay||spriteAt('pickup.3',item.x,item.y,44))continue;
     ctx.save();
@@ -47,16 +58,24 @@ function render(){
   let status='';
   if(playing){
     if(drag&&!drag.valid)status='Move to open floor';
-    else if(dead)status=(dead===bot?'Bot respawns':'Respawning')+' in '+Math.ceil(wait/120)+'s';
-    else if(shield&&game.protectedTank===player)status='Protected · '+Math.ceil(shield/120)+'s';
+    else if(!player){
+      const focus=cameraTarget();
+      if(focus?.respawnTicks)status=focus.name+' respawns in '+Math.ceil(focus.respawnTicks/120)+'s';
+    }
+    else if(player.respawnTicks)status='Respawning in '+Math.ceil(player.respawnTicks/120)+'s';
+    else if(bots.length===1&&bots[0].respawnTicks)status='Bot respawns in '+Math.ceil(bots[0].respawnTicks/120)+'s';
+    else if(player.shield)status='Protected · '+Math.ceil(player.shield/120)+'s';
     else if(game.ammo)status='Rapid · '+game.ammo;
   }
+  if(game.events.length)ArenaChat.events(game.events);
   ui('state').hidden=!status;
   if(ui('state').textContent!==status)ui('state').textContent=status;
   if(ui('blue').textContent!==String(score[0]))ui('blue').textContent=score[0];
   if(ui('red').textContent!==String(score[1]))ui('red').textContent=score[1];
-  const age=dead?Math.round(game.timers.respawn*120)-wait:lock?.age;
-  if(lock){
+  for(const bot of bots){
+    const {lock}=bot;
+    const age=player?.respawnTicks&&bots.length===1?Math.round(game.timers.respawn*120)-player.respawnTicks:lock?.age;
+    if(!lock)continue;
     ctx.save();
     if(lock.time){
       ctx.setLineDash([14,9]);
@@ -69,7 +88,7 @@ function render(){
       }
       ctx.stroke();
       ctx.setLineDash([]);
-      ring(bot,42,fx.sniperCharge,1+6*(1-lock.time/Arena.charge));
+      ring(bot,42,fx.sniperCharge,1+6*(1-lock.time/arena.charge));
     }else if(age<30){
       ctx.globalAlpha=1-age/30;
       ctx.shadowBlur=10;
@@ -79,18 +98,25 @@ function render(){
     ctx.restore();
   }
   for(const shot of game.shots)paintProjectile(shot.code,shot.x,shot.y,Math.atan2(shot.dy,shot.dx));
-  if(player!==dead)paintTank(player,{team:'b'},false);
-  if(bot!==dead)paintTank(bot,{team:'r'},false);
+  for(const tank of game.tanks){
+    if(tank.respawnTicks){
+      paintDeath(tank,Math.round(game.timers.respawn*120)-tank.respawnTicks,fx);
+      continue;
+    }
+    paintTank(tank,tank,tank!==player);
+    if(tank.shield&&!spriteAt('effect.bubble',tank.x,tank.y,94)){
+      ring(tank,47,fx.bubbleOutline,3);
+      ctx.fillStyle=fx.bubbleFill;
+      ctx.fill();
+    }
+  }
   if(drag){
-    ring(bot,46,theme.colors.hud.pickup,4);
+    ring(drag.bot,46,theme.colors.hud.pickup,4);
     if(!drag.valid)ring(drag.point,35,'#ff796e',5);
   }
-  if(shield&&!dead&&!spriteAt('effect.bubble',game.protectedTank.x,game.protectedTank.y,94)){
-    ring(game.protectedTank,47,fx.bubbleOutline,3);
-    ctx.fillStyle=fx.bubbleFill;
-    ctx.fill();
-  }
-  if(dead&&age<66){
+}
+function paintDeath(dead,age,fx){
+  if(age<66){
     const t=age/66;
     ctx.save();
     ctx.globalAlpha=1-t;
@@ -108,24 +134,88 @@ function render(){
     ctx.restore();
   }
 }
+function reportSave(session,promise){
+  ui('replayStatus').textContent='Saving replay…';
+  ui('watchReplay').removeAttribute('href');
+  ui('saveReplay').disabled=true;
+  promise.then(()=>{
+    if(recording!==session)return;
+    ui('replayStatus').textContent='Autosaved to Local library → Replays';
+    ui('watchReplay').href='../replay-player/?arena='+session.id;
+    ui('saveReplay').disabled=false;
+  }).catch(error=>{
+    if(recording===session)ui('replayStatus').textContent='Replay save failed. '+error.message;
+  });
+}
+ui('saveReplay').onclick=async()=>{
+  const session=recording;
+  ui('saveReplay').disabled=true;
+  try{
+    const file=await ArenaReplays.file(session.id);
+    const result=await BT.save('Replays',file);
+    if(session===recording)ui('replayStatus').textContent=result.message;
+  }catch(error){
+    if(session===recording)ui('replayStatus').textContent=error.message;
+  }finally{
+    if(session===recording)ui('saveReplay').disabled=false;
+  }
+};
 function toggle(run){
   endPointer();
   playing=run;
-  if(run&&!started)BT.recent('arena','Practice arena');
+  if(run&&!started){
+    BT.recent('arena','Practice arena');
+    recording=recordArena(game,arena,mapName);
+    recording.start(cameraTarget());
+  }
+  ui('recording').hidden=run||!recording?.ticks;
+  if(!run&&recording?.ticks)reportSave(recording,recording.save(cameraTarget()));
   started=started||run;
   keys.clear();
   clicked=fire=false;
   ui('overlay').hidden=run;
   ui('pause').hidden=!run;
-  ui('score').hidden=ui('reset').hidden=!started;
+  ui('match').hidden=ui('reset').hidden=!started;
+  ui('camera').hidden=!!game.player||!run;
+  ui('returnToTank').hidden=!run||!game.human||!!game.player;
+  ui('spectate').hidden=!game.player||started;
+  ArenaChat.show(run);
   ui('heading').textContent=started?'Paused':'Practice arena';
-  ui('play').textContent=started?'Resume':'Start practice';
+  ui('play').textContent=started?'Resume':game.player?'Start practice':'Start spectating';
   previous=performance.now();
   credit=0;
   render();
 }
-function reset(timers=game.timers){
-  game=Arena.create(timers);
+function updateRoster(focus){
+  const role=game.player?.team||'spectate';
+  const side=(team,name)=>{
+    const n=game.bots.filter(b=>b.team===team).length;
+    return n&&n+' '+name+' bot'+(n===1?'':'s');
+  };
+  ui('lineup').textContent=[{b:'You on Blue',r:'You on Red',spectate:'Spectator'}[role],
+    side('b','blue'),side('r','red')].filter(Boolean).join(' · ');
+  const camera=ui('camera');
+  camera.replaceChildren(new Option('Full map'),...game.bots.map(bot=>
+    new Option(bot.name+' · '+(bot.team==='b'?'Blue':'Red'))));
+  camera.selectedIndex=game.bots.indexOf(focus)+1;
+  camera.hidden=!!game.player||!playing;
+  ui('returnToTank').hidden=!playing||!game.human||!!game.player;
+  ArenaChat.setRole(role);
+}
+ArenaChat.command=text=>{
+  const result=arena.command(game,text,cameraTarget());
+  updateRoster(result.focus);
+  render();
+  return result.message;
+};
+ui('returnToTank').onclick=()=>ArenaChat.command('/spectate me');
+function reset(timers=game.timers,next=arena.create(timers)){
+  recording=null;
+  game=next;
+  updateRoster();
+  ui('help').textContent=game.player?'WASD to move · Hold click to fire · G + drag to move a bot · Enter to chat':
+    'Click a tank to follow · Arrows to switch · Space for full map · Enter to chat';
+  ArenaChat.reset(game.timers.role);
   started=false;
   aim=null;
   toggle(false);
@@ -140,7 +230,8 @@ function frame(now){
     while(credit>=1){
       input.fire=fire||clicked;
       clicked=false;
-      Arena.step(game,input);
+      const saving=recording.step(input,cameraTarget());
+      if(saving)reportSave(recording,saving);
       credit--;
     }
     render();
@@ -159,7 +250,7 @@ function pointerAngle(event){
 function dragTo(e){
   const delta=offset(e);
   drag.point={x:game.player.x+delta.x,y:game.player.y+delta.y};
-  drag.valid=Arena.placeBot(game,drag.point);
+  drag.valid=arena.placeBot(game,drag.point,drag.bot);
   render();
 }
 canvas.onpointermove=e=>{
@@ -168,11 +259,25 @@ canvas.onpointermove=e=>{
 };
 canvas.onpointerdown=e=>{
   if(!playing||drag||e.button!==0)return;
+  if(ArenaChat.active){ArenaChat.edit(false);return}
+  if(!game.player){
+    const delta=offset(e),focus=cameraTarget();
+    const x=(focus?.x??arena.map[0].length*50)+delta.x;
+    const y=(focus?.y??arena.map.length*50)+delta.y;
+    const index=game.bots.findIndex(b=>!b.respawnTicks&&Math.hypot(b.x-x,b.y-y)<=45);
+    ui('camera').selectedIndex=index+1;
+    render();
+    return;
+  }
   canvas.setPointerCapture(e.pointerId);
   if(keys.has('KeyG')){
     clicked=fire=false;
-    if(game.dead)return;
-    drag={id:e.pointerId};
+    if(game.player.respawnTicks)return;
+    const delta=offset(e);
+    const distance=bot=>Math.hypot(bot.x-game.player.x-delta.x,bot.y-game.player.y-delta.y);
+    const bot=game.bots.filter(b=>!b.respawnTicks).sort((a,b)=>distance(a)-distance(b))[0];
+    if(!bot)return;
+    drag={id:e.pointerId,bot};
     canvas.style.cursor='grabbing';
     dragTo(e);
     return;
@@ -191,10 +296,35 @@ function endPointer(e){
   canvas.style.cursor=keys.has('KeyG')&&e?'grab':'';
 }
 canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=endPointer;
+function openChat(){
+  if(!playing||drag)return;
+  keys.clear();
+  clicked=fire=false;
+  ArenaChat.edit(true);
+}
+ui('chatOpen').onclick=openChat;
 window.addEventListener('keydown',e=>{
-  if(ui('timers').open||document.activeElement.localName==='bt-tools')return;
-  if(e.code==='Escape'&&!e.repeat&&started)toggle(!playing);
+  if(ui('mapPicker').open||ui('timers').open||document.activeElement.localName==='bt-tools')return;
+  if(ArenaChat.active){
+    if(e.code==='Escape'){e.preventDefault();ArenaChat.edit(false)}
+    return;
+  }
+  if(playing&&e.code==='Enter'&&!e.repeat){e.preventDefault();openChat();return}
+  if(e.code==='Escape'&&!e.repeat&&started){toggle(!playing);return}
   if(!playing)return;
+  if(!game.player){
+    const camera=ui('camera');
+    if(e.target===camera)return;
+    if(e.code==='Space')camera.selectedIndex=0;
+    else if(e.code==='ArrowRight'||e.code==='ArrowLeft'){
+      const n=game.bots.length,i=camera.selectedIndex;
+      if(!n)return;
+      camera.selectedIndex=e.code==='ArrowRight'?i%n+1:i<=1?n:i-1;
+    }else return;
+    e.preventDefault();
+    render();
+    return;
+  }
   if(e.code==='KeyG'&&!drag)canvas.style.cursor='grab';
   if(e.code.startsWith('Arrow'))e.preventDefault();
   keys.add(e.code);
@@ -205,10 +335,32 @@ window.addEventListener('keyup',e=>{
 });
 function pause(){if(playing)toggle(false)}
 window.addEventListener('blur',pause);
+window.addEventListener('pagehide',pause);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 document.querySelector('bt-tools').addEventListener('click',pause);
+function selectMap(value,name){
+  const next=Arena.forMap(value);
+  const match=next.create(game.timers);
+  arena=next;
+  mapName=name;
+  ui('chooseMap').textContent='Map · '+name;
+  reset(game.timers,match);
+  ui('mapPicker').close();
+}
+const library=document.querySelector('map-library');
+library.choose=selectMap;
+ui('chooseMap').onclick=()=>{
+  ui('mapPicker').showModal();
+  library.refresh();
+};
+ui('closeMaps').onclick=()=>ui('mapPicker').close();
 ui('pause').onclick=pause;
 ui('play').onclick=()=>toggle(true);
+ui('spectate').onclick=()=>{
+  const {blueBots,redBots}=game.timers;
+  reset({...game.timers,role:'spectate',blueBots:Math.max(1,blueBots),redBots:Math.max(1,redBots)});
+  toggle(true);
+};
 ui('reset').onclick=()=>reset();
 function numberRows(){
   const rows=ui('cycle').children;
@@ -229,14 +381,14 @@ function addAttack(values,after){
   row.append(document.createElement('span'));
   const fields=values.map(value=>{
     const field=document.createElement('input');
-    Object.assign(field,{type:'number',min:0,max:Arena.shotLimit,required:true,value});
+    Object.assign(field,{type:'number',min:0,max:arena.shotLimit,required:true,value});
     row.append(field);
     return field;
   });
   row.oninput=()=>{
     const total=fields.reduce((sum,field)=>sum+field.valueAsNumber,0);
     fields[0].setCustomValidity(total===0?'Add at least one shot or remove this attack.':
-      total>Arena.shotLimit?'Use at most five shots per attack.':'');
+      total>arena.shotLimit?'Use at most five shots per attack.':'');
   };
   row.oninput();
   const actions=document.createElement('span');
@@ -264,24 +416,105 @@ ui('add').onclick=()=>{
   numberRows();
   row.querySelector('input').focus();
 };
-ui('defaults').onclick=()=>showCycle(Arena.cycle);
+ui('defaults').onclick=()=>showCycle(arena.cycle);
+let draft,editing;
+function readTraits(){
+  const cycle=Array.from(ui('cycle').children,row=>
+    Array.from(row.querySelectorAll('input'),(field,i)=>Array(field.valueAsNumber).fill(botWeapons[i])).flat());
+  return {cycle,dodge:ui('dodge').checked,followDistance:ui('range').valueAsNumber,
+    attackRhythm:ui('rhythm').valueAsNumber};
+}
+function showTraits(traits){
+  ui('dodge').checked=traits.dodge;
+  ui('range').value=traits.followDistance;
+  ui('rhythm').value=traits.attackRhythm;
+  showCycle(traits.cycle);
+}
+function showProfile(index){
+  editing=index;
+  const profile=draft.profiles[index];
+  ui('profile').value=String(index);
+  ui('profileFields').hidden=!profile;
+  ui('botName').disabled=!profile;
+  ui('botName').value=profile?.name||'';
+  ui('customTraits').checked=!!profile?.traits;
+  ui('traits').disabled=!!profile&&!profile.traits;
+  ui('profileHint').textContent=profile?'Enable custom traits to override shared settings for this bot.':
+    'Shared settings apply to bots without custom traits. Profiles are saved in this browser.';
+  showTraits(profile?.traits||draft.shared);
+}
+function captureProfile(){
+  for(const input of ui('traits').querySelectorAll('input'))if(!input.reportValidity())return false;
+  if(editing===-1)draft.shared=readTraits();
+  else{
+    const name=BotProfiles.normalize(ui('botName').value);
+    const profiles=draft.profiles.slice();
+    profiles[editing]={name,traits:ui('customTraits').checked?readTraits():null};
+    try{BotProfiles.validate(profiles)}
+    catch(error){
+      ui('botName').setCustomValidity(error.message);
+      ui('botName').reportValidity();
+      return false;
+    }
+    draft.profiles=profiles;
+    ui('profile').options[editing+1].textContent=(editing+1)+' · '+name;
+  }
+  return true;
+}
+ui('botName').oninput=()=>ui('botName').setCustomValidity('');
+ui('profile').onchange=()=>{
+  const next=Number(ui('profile').value);
+  if(captureProfile())showProfile(next);
+  else ui('profile').value=String(editing);
+};
+ui('customTraits').onchange=()=>{
+  ui('traits').disabled=!ui('customTraits').checked;
+  showTraits(ui('customTraits').checked&&draft.profiles[editing].traits||draft.shared);
+};
 ui('settings').onclick=()=>{
   pause();
-  showCycle(game.timers.cycle);
-  ui('range').value=game.timers.followDistance;
-  ui('rhythm').value=game.timers.attackRhythm;
+  ui('role').value=game.timers.role;
+  for(const id of ['blueBots','redBots']){
+    ui(id).max=arena.maxBots;
+    ui(id).value=game.timers[id];
+  }
+  updateTeams();
+  draft={shared:game.timers,profiles:structuredClone(game.timers.profiles)};
+  ui('botName').setCustomValidity('');
+  ui('profile').replaceChildren(new Option('Shared settings','-1'),
+    ...draft.profiles.map((p,i)=>new Option((i+1)+' · '+p.name,String(i))));
+  showProfile(-1);
   ui('delay').value=game.timers.respawn;
   ui('shield').value=game.timers.protection;
   ui('timers').showModal();
 };
 ui('cancel').onclick=()=>ui('timers').close();
-document.querySelector('form').onsubmit=e=>{
+function updateTeams(){
+  ui('teamError').hidden=true;
+  for(const [id,team] of [['blueBots','b'],['redBots','r']]){
+    const field=ui(id);
+    field.min=ui('role').value===team?0:1;
+    if(field.valueAsNumber<Number(field.min))field.value=field.min;
+  }
+}
+ui('role').onchange=updateTeams;
+document.querySelector('#timers form').onsubmit=e=>{
   e.preventDefault();
-  const cycle=Array.from(ui('cycle').children,row=>
-    Array.from(row.querySelectorAll('input'),(field,i)=>Array(field.valueAsNumber).fill(botWeapons[i])).flat());
-  ui('timers').close();
-  reset({cycle,followDistance:ui('range').valueAsNumber,attackRhythm:ui('rhythm').valueAsNumber,
-    respawn:ui('delay').valueAsNumber,protection:ui('shield').valueAsNumber});
+  if(!captureProfile())return;
+  try{
+    const {cycle,dodge,followDistance,attackRhythm}=draft.shared;
+    const options={cycle,dodge,followDistance,attackRhythm,profiles:draft.profiles,role:ui('role').value,
+      blueBots:ui('blueBots').valueAsNumber,redBots:ui('redBots').valueAsNumber,
+      respawn:ui('delay').valueAsNumber,protection:ui('shield').valueAsNumber};
+    const next=arena.create(options);
+    BotProfiles.save(options);
+    reset(options,next);
+    ui('timers').close();
+  }catch(error){
+    ui('teamError').textContent=error.message;
+    ui('teamError').hidden=false;
+    ui('teamError').scrollIntoView({block:'nearest'});
+  }
 };
 async function loadArenaTheme(){
   try{
@@ -289,6 +522,8 @@ async function loadArenaTheme(){
     if(pack)await installTheme(pack);
     ui('theme').textContent='Theme · '+theme.name;
   }catch{ui('theme').textContent='Theme unavailable · Edit'}
+  ui('chat').style.setProperty('--blue',theme.colors.tank.blue);
+  ui('chat').style.setProperty('--red',theme.colors.tank.red);
   ui('player').style.color=theme.colors.tank.blue;
   ui('bot').style.color=theme.colors.tank.red;
   render();
@@ -298,5 +533,9 @@ if(typeof BroadcastChannel!=='undefined'){
   updates.onmessage=loadArenaTheme;
 }else window.addEventListener('focus',loadArenaTheme);
 BTPage.waitFor(loadArenaTheme());
+try{
+  const transfer=BT.receive();
+  if(transfer)selectMap(transfer.value,transfer.name);
+}catch(error){alert(error.message)}
 resize();
 requestAnimationFrame(frame);

@@ -103,6 +103,14 @@ body.viewer #ta-mode{width:auto!important;margin:0}
 .position-picker small{display:block;color:var(--muted);overflow-wrap:anywhere}
 #ta-combined:not([hidden]),#ta-count-key,#ta-count-key span{display:flex;align-items:center;gap:8px}
 #ta-combined{min-width:0;max-width:100%;font-size:13px}
-#ta-count-key{overflow-x:auto;white-space:nowrap;flex:1;padding:6px 0}
+#ta-count-key{flex:1;flex-wrap:wrap;gap:4px 8px;max-height:18dvh;overflow:auto;padding:6px 0}
+#ta-count-key span{white-space:nowrap;gap:4px}
+.plot>#ta-combined{padding:8px 14px;border-top:1px solid var(--border);flex-wrap:wrap}
+.plot #ta-count-key{flex-basis:220px}
+body.viewer #ta-combined{order:1;flex-basis:100%}
+body.viewer #ta-count-key{justify-content:center}
+@media(max-height:500px){
+  body.viewer #ta-viewer-toolbar{max-height:54dvh;overflow:auto}
+}
 #ta-count-key span::before{content:"";width:14px;height:14px;border-radius:4px;background:var(--swatch)}
 #ta-pick-control[hidden],#ta-combined[hidden],#ta-clear-combined[hidden]{display:none!important}

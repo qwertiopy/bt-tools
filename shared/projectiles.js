@@ -1,5 +1,6 @@
-// Estimated flat-wall radii, in replay units (100 units per block).
+// Projectile hitbox radii, in replay units (100 units per block).
 const weapons=Object.freeze(['Regular','Grenade','Flashbang','Rapid','Bomb','Shotgun','Rocket','Sniper','Minigun','Bottle']);
+// Grenade and bottle are provisional. Flashbang retains the throwable estimate.
 const projectileRadii=Object.freeze([5.5,6,6,5.5,22.5,5.5,7.5,2.5,5.5,6]);
 // Client make_server_bullet sets sprite dimensions, independently of wall contact.
 function projectileRadius(code,config){

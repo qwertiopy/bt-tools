@@ -36,7 +36,7 @@ function externalize(page,directory,name,transform=code=>({code,dependencies:[]}
   if(chunks.length!==1)throw Error('Expected one inline entry in '+name);
   const {code,dependencies}=transform(chunks[0][1].trim()+'\n');
   output(directory+name,code);
-  const scripts=[...dependencies,name].map(src=>'<script src="'+src+'"></script>').join('\n');
+  const scripts=[...dependencies,name==='viewer.js'?name+'?v=2':name].map(src=>'<script src="'+src+'"></script>').join('\n');
   return page.replace(chunks[0][0],()=>scripts);
 }
 function analyserScripts(code){
@@ -179,7 +179,7 @@ for(const name of ['explorer.html','viewer.html']){
 `);
   page=edit(page,/<button type="button" id="ta-editor-open">Edit map<\/button>/,
     '<a id="ta-editor-open" href="../../map-editor/" target="_top">Full editor</a>');
-  page=edit(page,/<body/,'<link rel="stylesheet" href="../analyser.css"><body');
+  page=edit(page,/<body/,'<link rel="stylesheet" href="../analyser.css?v=2"><body');
   page=edit(page,/<\/div>\s*<div id="ta-block-controls"/,
     '<label class="form-label shot-model">Projectile<select id="ta-projectile" class="form-select"></select></label></div>\n<div id="ta-block-controls"');
   if(name==='explorer.html'){

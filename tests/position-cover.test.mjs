@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
-const src=['position-cover','vendor/visibility-model','cover-ui'].map(name=>
+const src=['position-cover','vendor/visibility-model','region-view','cover-ui'].map(name=>
   readFileSync(new URL('../map-analyser/'+name+'.js',import.meta.url),'utf8')).join('\n');
-const {VisibilityModel,PositionCover,CoverUI}=runInNewContext(src+'\n;({VisibilityModel,PositionCover,CoverUI})',{setTimeout,performance});
+const {VisibilityModel,PositionCover,RegionView,CoverUI}=runInNewContext(src+'\n;({VisibilityModel,PositionCover,RegionView,CoverUI})',{setTimeout,performance});
 const square=['.......','.......','.......','...#...','.......','.......','.......'];
 function ids(r,x,y){
   return r.memberships[r.labels[Math.floor(y*r.scale)*r.width*r.scale+Math.floor(x*r.scale)]];
@@ -17,6 +17,11 @@ for(const classification of ['shared-face','witness']){
     const r=await model.analyse({classification});
     assert.equal(r.regions.length,4);
     assert.equal(r.maxDepth,2);
+    assert.equal(r.zones.length,8);
+    assert.equal(r.zones.reduce((sum,z)=>sum+z.area,0),48);
+    for(const zone of r.zones){
+      assert.equal(zone.area,(zone.ids.length===2)===shared?9:3);
+    }
     assert.equal(r.overlapArea,shared?36:12);
     assert.equal(r.uncoveredArea,0);
     assert.equal(ids(r,3.5,1.5).length,shared?1:2);
@@ -52,6 +57,41 @@ for(const classification of ['shared-face','witness']){
     assert.deepEqual(actual,expected);
   });
 }
+test('a membership region merges adjacent atoms but excludes a disconnected match',async()=>{
+  // The extra face 2 adds no maximal position. Face 1 separates two patches of 0.
+  const signatures=[[0],[0,2],[0,1],[0],[1]];
+  const regions=signatures.map((_,id)=>({id,area:1,signature:id,representative:[id+.5,.5],
+    neighbours:[[1],[0,2],[1,3,4],[2],[2]][id]}));
+  const base={width:4,height:2,scale:1,labels:[0,1,2,3,-1,-1,4,-1],regions,signatures,
+    faces:[0,1,2],boundaries:[[1,0,1,1],[2,0,2,1],[3,0,3,1],[2,1,3,1]]};
+  const r=await PositionCover.build(base,{classification:'shared-face',frame:'include'},()=>{},()=>false);
+  const [a,b,c,d]=Array.from(r.zoneByAtom);
+  assert.equal(a,b);
+  assert.notEqual(a,d);
+  assert.deepEqual(r.zones[a].ids,r.zones[d].ids);
+  assert.equal(r.zones[a].area,2);
+  assert.equal(r.zones[c].ids.length,2);
+  assert.deepEqual(r.boundaries,base.boundaries.slice(1));
+  const identity=x=>x;
+  const overlay=RegionView.overlay(r,{zone:r.zones[a]},identity,identity,.5);
+  assert.match(overlay,/d="M2 0L2 1"/);
+  assert.doesNotMatch(overlay,/M3 0/);
+});
+
+test('combined visibility counts a mask once per position and dims unrelated fills',()=>{
+  const counts=new Uint32Array(3);
+  for(const alpha of [[255,128,0],[255,127,0]]){
+    RegionView.accumulate(counts,alpha.flatMap(a=>[0,0,0,a]));
+  }
+  assert.deepEqual([...counts],[2,1,0]);
+  assert.deepEqual(Array.from(RegionView.colour(1,3)),[80,142,255]);
+  assert.deepEqual(Array.from(RegionView.colour(3,3)),[255,210,78]);
+  const r={memberships:[[0],[1]],maxDepth:1,boundaries:[],
+    rectangles:[0,1].map(region=>({region,x:region,y:0,w:1,h:1}))};
+  const svg=CoverUI.overlay(r,x=>x,y=>y,1,.5,0,null,false,null);
+  assert.match(svg,/fill-opacity="1".*fill-opacity="0.05"/);
+});
+
 test('frame choice, empty exposure and cancellation are explicit',async()=>{
   const model=new VisibilityModel(['#####','#...#','#...#','#####']);
   const shared=await model.analyse({classification:'shared-face'});

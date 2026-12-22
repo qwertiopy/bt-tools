@@ -62,7 +62,7 @@ test('shared theme and playback drawing use world diameters and honour art scale
   assert.deepEqual(scales,[[48/45,48/45]]);
 });
 
-test('client sprite sizes stay separate from estimated wall sizes',()=>{
+test('client sprite sizes stay separate from projectile hitboxes',()=>{
   const {projectileArtSize,projectileRadius,weapons}=settings;
   assert.equal(weapons[2],'Flashbang');
   assert.deepEqual(weapons.map((_,i)=>projectileArtSize(i)),[11,30,30,11,48,11,30,5,8,50]);

@@ -106,6 +106,13 @@ function save(report){
   });
 }
 byId('saveMap').onclick=save(false);
+byId('storeMap').onclick=action(async()=>{
+  const name=prompt('Map name',mapName)?.trim();
+  if(!name)return;
+  picker.close();
+  await MapLibrary.store(name,api.game());
+  notice('Saved '+name+' to Library → Maps');
+});
 if(byId('report'))byId('report').onclick=save(true);
 async function palette(){
   const pack=await preference('activeTheme').catch(()=>null);

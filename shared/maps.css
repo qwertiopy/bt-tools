@@ -22,6 +22,7 @@ form{justify-content:space-between}
 .exchange{display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--edge);padding-bottom:18px;margin-bottom:18px}
 .exchange select{flex:1;min-width:140px;background:var(--bg);border:1px solid var(--edge);border-radius:var(--radius);padding:8px}
 #exportMap{background:var(--mint);color:#0c191e;font-weight:650}
+#storeMap{display:block;margin:16px 0;color:var(--mint)}
 dialog p{color:var(--muted)}
 #pasteMap{margin-bottom:16px;padding-bottom:16px;border-bottom:1px solid var(--edge)}
 #pasteMap summary{font-weight:600;color:var(--mint)}

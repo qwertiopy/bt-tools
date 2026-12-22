@@ -13,14 +13,47 @@ header,header a,.controls{display:flex;align-items:center;gap:8px}
 header{justify-content:space-between}
 header a{font-size:16px;font-weight:700}
 h1{font-size:30px;letter-spacing:-.04em;margin:20px 0 14px}
-#score{margin-bottom:16px}#score b{margin:0 6px}
+#lineup{color:var(--muted);margin-bottom:14px;font-size:13px}
+select{background:var(--control);border:1px solid var(--edge);padding:7px 10px;border-radius:8px}
+#match{position:absolute;top:16px;left:16px;display:flex;flex-wrap:wrap;gap:8px;max-width:calc(100% - 76px)}
+#tally,#camera,#chatOpen,#compose,#messages>div{background:#09121de8;border-radius:9px}
+#tally{padding:8px 12px;font-variant-numeric:tabular-nums}
+#tally b{margin:0 4px}
+#camera{max-width:100%}
+#chat{position:absolute;left:14px;bottom:14px;width:min(345px,calc(100% - 28px));pointer-events:none}
+#chat button,#compose,#chat.editing #messages{pointer-events:auto}
+#messages{max-height:100px;overflow:hidden;font-size:13px}
+#messages>div{padding:5px 10px;margin-bottom:4px;width:fit-content;overflow-wrap:anywhere}
+#chat.editing #messages{max-height:min(32vh,260px);overflow:auto}
+#messages .blue{color:var(--blue,#8fcaff)}
+#messages .red{color:var(--red,#ff9494)}
+#messages .neutral,#teamError{color:var(--mint)}
+#compose{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:10px}
+#compose small{grid-column:1/-1;color:var(--muted)}
+#compose input{width:100%}
+#compose button{color:var(--mint)}
+#chatOpen{font-size:12px;color:var(--muted)}
+#chat.editing~#state{display:none}
+@media(max-width:600px){#state{bottom:60px;font-size:12px}#match{font-size:12px}}
 #play{width:100%;background:var(--mint);color:#091d20;padding:12px;font-weight:700;border:0}
 #play:hover{background:#a4f8df}
 .controls{margin-top:8px;flex-wrap:wrap}
 .controls>*{flex:auto;min-width:0;padding:8px;overflow-wrap:anywhere}
+#recording{border-top:1px solid var(--edge);padding-top:12px;margin-top:14px}
+#replayStatus{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+#watchReplay[href]{color:var(--mint)}
+#watchReplay:not([href]){opacity:.5}
 footer{font-size:13px;color:var(--muted);margin-top:18px;line-height:1.8}
 dialog{padding:22px;width:min(610px,96vw);max-height:94dvh}
 dialog h2{font-size:22px;margin-bottom:16px}
+#profile,#botName{width:min(56%,250px);min-width:0}
+#profileFields{margin-bottom:12px}
+#traits{border:0;padding:0;margin:0;min-width:0}
+#traits:disabled{opacity:.55}
+.bot-count{margin:14px 0;padding-bottom:12px;border-bottom:1px solid var(--edge)}
+.dodge{margin-top:14px}
+.dodge input{width:18px;height:18px;margin:0}
+.bot-count input{color:var(--mint)}
 .options{display:grid;grid-template-columns:1fr 1fr;gap:12px 24px}
 label,.rowActions,.actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
 input{width:68px;padding:6px 8px;background:var(--bg);border:1px solid #415063;border-radius:6px}

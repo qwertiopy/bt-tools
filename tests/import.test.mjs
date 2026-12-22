@@ -1,4 +1,7 @@
 import test from 'node:test';
+import Arena from '../arena/simulation.js';
+import recordArena from '../arena/recorder.js';
+import ArenaReplays from '../shared/arena-replays.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -158,6 +161,80 @@ test('player seeks, changes speed, pauses at the end and restarts', async () => 
   elements.play.onclick();
   elements.next.onclick();
   assert.equal(elements.scrub.value,1);
+});
+
+test('arena checkpoints update one match and carry a live ricochet across saves',async()=>{
+  const matches=new Map(),chunks=[];
+  const storage={append(meta,chunk){
+    matches.set(meta.id,structuredClone(meta));
+    chunks.push(structuredClone(chunk));
+  }};
+  const arena=Arena.forMap({map:Array.from({length:10},()=>Array(14).fill(0)),
+    blue_spawns:[[150,550]],red_spawns:[[1150,550]],power_up_spawns:[[150,550]]});
+  const game=arena.create({attackRhythm:10,followDistance:10});
+  const rec=recordArena(game,arena,'Test court',storage);
+  rec.start(game.player);
+  for(let i=1;i<=600;i++){
+    const save=rec.step({x:0,y:0,fire:i===590,aimAngle:-Math.PI/2},game.player);
+    if(save)await save;
+  }
+  await rec.save(game.player);
+  assert.equal(chunks.length,1);
+  const first=matches.get(rec.id);
+  assert.equal(first.duration,5000);
+  assert.equal(first.active.length,1);
+  assert.equal(first.active[0].path.typeCode,3);
+  for(let i=0;i<300;i++)rec.step({x:0,y:0},game.player);
+  await rec.save(game.player);
+  assert.equal(matches.size,1);
+  const latest=matches.get(rec.id);
+  assert.equal(latest.duration,7500);
+  assert.equal(latest.active.length,0);
+  const result=ArenaReplays.assemble(latest,chunks);
+  assert.equal(result.frames[0].timeMs,0);
+  assert.equal(result.frames.at(-1).timeMs,7500);
+  assert.ok(result.frames.every((frame,i)=>frame.index===i&&(!i||frame.timeMs>result.frames[i-1].timeMs)));
+  const shots=result.frames.flatMap(f=>f.paths);
+  assert.equal(shots.length,1);
+  assert.equal(shots[0].points.length,3);
+  assert.ok(result.eventBuffer.some(e=>e.event==='power up gone'));
+  const file=new File([JSON.stringify(result)],latest.name);
+  viewer.setup(await viewer.readReplay(file));
+  viewer.seek(5200);
+  assert.equal(elements.mapName.textContent,'Test court');
+  assert.equal(elements.scrub.max,7500);
+  const next=recordArena(arena.create(),arena,'Test court',storage);
+  assert.notEqual(next.id,rec.id);
+});
+
+test('arena replay preserves spectator cameras, roster changes, beams, eliminations and scores',async()=>{
+  const arena=Arena.forMap({map:Array.from({length:9},()=>Array(9).fill(0)),
+    blue_spawns:[[150,450]],red_spawns:[[750,450]]});
+  const game=arena.create({role:'spectate',blueBots:1,redBots:1,followDistance:6});
+  let replay;
+  const rec=recordArena(game,arena,'Spectators',{append(meta,chunk){
+    replay=ArenaReplays.assemble(meta,[chunk]);
+  }});
+  rec.start(null);
+  for(let i=0;i<121;i++)rec.step({},game.bots[0]);
+  arena.command(game,'/spawn Echo');
+  for(let i=0;i<4;i++)rec.step({},game.bots[0]);
+  await rec.save(game.bots[0]);
+  assert.equal(replay.frames[0].cameraId,null);
+  assert.equal(replay.frames.at(-1).cameraId,1);
+  assert.equal(replay.frames.at(-1).tanks.length,3);
+  assert.equal(replay.eventBuffer.filter(e=>e.event==='death').length,2);
+  assert.equal(replay.frames.flatMap(f=>f.paths).filter(p=>p.typeCode===7).length,2);
+  viewer.setup(await viewer.readReplay(new File([JSON.stringify(replay)],'arena.json')));
+  calls.length=0;
+  viewer.seek(0);
+  assert.ok(calls.some(([op])=>op==='scale'));
+  assert.equal(elements.blue.textContent,0);
+  calls.length=0;
+  viewer.seek(1000);
+  assert.deepEqual(calls.find(([op])=>op==='translate'),['translate',730,45]);
+  assert.equal(elements.blue.textContent,1);
+  assert.equal(elements.red.textContent,1);
 });
 
 test('reports corrupt files and unsupported versions', async () => {

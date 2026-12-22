@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="../shared/base.css?v=4">
 <script src="../shared/page.js"></script>
 <link rel="stylesheet" href="viewer.css">
+<link rel="stylesheet" href="../shared/map-library.css">
 </head>
 <body>
 <main>
@@ -21,12 +22,16 @@
 <input type="file" id="file" accept=".btnks,.json,.zip" multiple hidden>
 <dialog id="collection" aria-labelledby="libraryTitle">
 <div class="row"><h2 id="libraryTitle">Local library</h2><button id="closeLibrary">Close</button></div>
+<div class="library-tabs"><button id="replayTab" aria-pressed="true">Replays</button><button id="mapsTab" aria-pressed="false">Maps</button></div>
+<div id="replaySection">
 <p class="muted" id="folderInfo"></p>
 <div class="row"><button id="folder" class="secondary">Choose folder</button><button id="sync">Save imports</button></div>
 <button class="primary" id="addFiles">Import replays or ZIP</button>
 <input id="filter" type="search" aria-label="Search library" placeholder="Search filenames">
 <div id="saved"></div>
 <a href="../projectile-analyser/">Analyse projectile collisions →</a>
+</div>
+<map-library hidden></map-library>
 </dialog>
 <dialog id="movie" aria-labelledby="movieTitle">
 <div class="row"><h2 id="movieTitle">Export MP4</h2><button id="closeMovie">Close</button></div>
@@ -82,6 +87,10 @@
 <div id="status" role="status"></div>
 </main>
 <script src="../shared/storage.js"></script>
+<script src="../shared/arena-replays.js"></script>
+<script src="../map-analyser/vendor/map-model.js"></script>
+<script src="../arena/maps.js"></script>
+<script src="../shared/map-library.js"></script>
 <script src="../shared/tools.js?v=5"></script>
 <script src="archive.js"></script>
 <script src="mp4.js"></script>

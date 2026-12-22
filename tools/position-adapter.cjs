@@ -92,6 +92,8 @@ let selectedRegion=null,`);
   patch('mode.onchange=()=>{resetCompare();','mode.onchange=()=>{if(combined)stopRegionInspection();resetCompare();');
   patch("bar.append(mode);","bar.append(mode,get('pick-control'),get('combined'));get('clear-combined').hidden=true;");
   patch("'Single position'","'Inspect'");
+  patch("mode.addEventListener('change',status);",`mode.addEventListener('change',status);
+ new MutationObserver(status).observe(get('combined'),{attributes:true,attributeFilter:['hidden']});`);
   patch("selectedRegion===null?'Click a position'","combined?'Combined region':selectedRegion===null?'Click a position'");
   patch("selectedRegion===null?'Select a point to inspect its positions.'","combined?'Combined sampled views. Each position counts once.':selectedRegion===null?'Select a point to inspect its positions.'");
   patch('selectedRegion,compareIds,compareShown:',"selectedRegion,zoneId:combined?.zone.id,pickWhole:get('pick-whole').checked,compareIds,compareShown:");

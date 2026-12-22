@@ -49,8 +49,10 @@ function setup(data){
   scores=events.filter(e=>e.event==='kill count');
   joins=events.filter(e=>e.event==='tank info');
   const recorder=data.replayHost||'lordpearl';
-  el('pov').textContent=recorder+' POV';
-  buildCamera(recorder);
+  el('pov').textContent=data.arenaVersion===1?'Practice arena':recorder+' POV';
+  if(data.arenaVersion===1){
+    for(const welcome of maps)welcome.terrain=welcome.data.map.map.map(row=>row.map(tile=>Number(tile!==0&&tile!==3)));
+  }else buildCamera(recorder);
   for(const death of deaths){
     const frame=frames[before(frames,death.timeMs)];
     const id=playerId(death.data.username,death.timeMs);
@@ -144,7 +146,18 @@ function cameraAt(track,time){
   return positionAt(current.tank,next.tank,(time-current.timeMs)/gap);
 }
 function drawTank(tank,next,ratio,who){
-  if(hasPosition(tank)&&tank.state!==0)paintTank(positionAt(tank,next,ratio),who,el('names').checked);
+  if(!hasPosition(tank)||tank.state===0)return;
+  const pos=positionAt(tank,next,ratio);
+  paintTank(pos,who,el('names').checked);
+  if(tank.shield&&!spriteAt('effect.bubble',pos.x,pos.y,94)){
+    ctx.beginPath();
+    ctx.arc(pos.x,pos.y,47,0,2*Math.PI);
+    ctx.strokeStyle=theme.colors.effects.bubbleOutline;
+    ctx.lineWidth=3;
+    ctx.stroke();
+    ctx.fillStyle=theme.colors.effects.bubbleFill;
+    ctx.fill();
+  }
 }
 // Blocks per second, indexed by packet type. One block is 100 map units.
 const speeds=[4.25,null,null,7.25,3.25,7.25,7.25,null,7.25,null];
@@ -305,7 +318,7 @@ function drawShots(start,config){
     for(const path of packet.paths){
       const points=path.points;
       if(path.typeCode===7){
-        drawSniper(points,age);
+        if(path.arenaDuration==null||age<path.arenaDuration)drawSniper(points,age);
         continue;
       }
       if(path.detonationMs!=null&&age>=path.detonationMs)continue;
@@ -326,7 +339,13 @@ function draw(){
   const index=before(frames,t),frame=frames[index],next=frames[index+1];
   // Some recordings send two welcomes before the first snapshot.
   const welcome=maps[Math.max(0,before(maps,Math.max(t,frames[0].timeMs)))];
-  const camera=cameraAt(welcome.track,t);
+  let camera;
+  if(welcome.terrain){
+    const tank=frame?.tanks.find(tank=>tank.id===frame.cameraId);
+    const gap=next?.timeMs-frame?.timeMs;
+    camera=tank?positionAt(tank,next?.tanks.find(other=>other.id===tank.id),gap?(t-frame.timeMs)/gap:0):
+      {x:welcome.terrain[0].length*50,y:welcome.terrain.length*50,overview:true};
+  }else camera=cameraAt(welcome.track,t);
   if(canvas.width!==1760||canvas.height!==990){canvas.width=1760;canvas.height=990}
   ctx.clearRect(0,0,canvas.width,canvas.height);
   ctx.save();
@@ -339,8 +358,13 @@ function draw(){
   ctx.restore();
 }
 function drawWorld(camera,welcome,frame,next){
-  ctx.translate(canvas.width/2-camera.x,canvas.height/2-camera.y);
-  drawMap(welcome.data.map.map);
+  if(camera.overview){
+    const scale=Math.min(canvas.width/(camera.x*2+120),canvas.height/(camera.y*2+120));
+    ctx.translate(canvas.width/2,canvas.height/2);
+    ctx.scale(scale,scale);
+    ctx.translate(-camera.x,-camera.y);
+  }else ctx.translate(canvas.width/2-camera.x,canvas.height/2-camera.y);
+  drawMap(welcome.terrain||welcome.data.map.map);
   drawBlasts(welcome.timeMs);
   ctx.fillStyle=theme.colors.hud.pickup;
   for(const p of pickups)if(p.from<=t&&t<p.to){
@@ -429,13 +453,15 @@ function renderLibrary(){
     const detail=document.createElement('small');
     row.className='row';
     play.textContent=entry.name.replace(/\.(btnks|json)$/i,'');
-    detail.textContent=entry.file?'Unsaved · This session':folderHandle.name+(entry.legacy?' / ':' / Replays / ')+entry.name;
+    detail.textContent=entry.arena?'Arena · '+clock(entry.duration)+' · Blue '+entry.score[0]+' – '+entry.score[1]+' Red':
+      entry.file?'Unsaved · This session':folderHandle.name+(entry.legacy?' / ':' / Replays / ')+entry.name;
+    const read=()=>entry.arena?ArenaReplays.file(entry.id):entry.file||entry.handle.getFile();
     play.title=entry.name;
     play.style.overflowWrap='anywhere';
     play.append(detail);
     play.onclick=async()=>{
       try{
-        const file=entry.file||await entry.handle.getFile();
+        const file=await read();
         el('collection').close();
         await openReplays([file],false);
         if(entry.handle&&!entry.legacy)BT.recent('player',file.name,{file:file.name});
@@ -445,10 +471,20 @@ function renderLibrary(){
     download.textContent='Download';
     download.title='Download original '+entry.name;
     download.onclick=async()=>{
-      try{BT.download(entry.file||await entry.handle.getFile())}
+      try{BT.download(await read())}
       catch{el('folderInfo').textContent='File unavailable. Reopen the library to refresh.'}
     };
     row.append(play,download);
+    if(entry.arena){
+      const remove=document.createElement('button');
+      remove.textContent='Delete';
+      remove.onclick=async()=>{
+        if(!confirm('Delete '+entry.name+' from this browser?'))return;
+        try{await ArenaReplays.remove(entry.id);await refreshLibrary()}
+        catch(error){el('folderInfo').textContent=error.message}
+      };
+      row.append(remove);
+    }
     list.append(row);
   }
   if(!list.childElementCount)list.textContent=query?'No matching replays.':'Your library is empty.';
@@ -461,7 +497,7 @@ async function refreshLibrary(){
   el('sync').textContent=active?'Save imports':'Reconnect';
   el('folder').textContent=folderHandle?'Change folder':'Choose folder';
   el('folderInfo').textContent=active?folderHandle.name+' / Replays · New imports save here automatically.':
-    'Choose a folder to save imports on disk. Unsaved files last until you close or reload this page.';
+    'Arena matches save in this browser. Choose a folder to keep imported replays on disk.';
   if(readable){
     if(!active)el('folderInfo').textContent=folderHandle.name+' · Read only. Reconnect to save imports.';
     const folders=[folderHandle];
@@ -471,6 +507,12 @@ async function refreshLibrary(){
       if(handle.kind==='file'&&/\.(btnks|json)$/i.test(handle.name)&&handle.name.toLowerCase()!=='theme.json')entries.push({name:handle.name,handle,legacy:directory===folderHandle});
     }
     entries.sort((a,b)=>b.name.localeCompare(a.name,undefined,{numeric:true}));
+  }
+  if(typeof ArenaReplays!=='undefined'){
+    try{
+      const matches=await ArenaReplays.list();
+      entries.unshift(...matches.map(meta=>({...meta,arena:true})));
+    }catch(error){el('folderInfo').textContent='Arena recordings unavailable. '+error.message}
   }
   renderLibrary();
 }
@@ -760,8 +802,13 @@ function tick(now){
 }
 requestAnimationFrame(tick);
 if(typeof window!=='undefined'){
-  const file=new URLSearchParams(location.search).get('file');
-  if(file)BTPage.waitFor((async()=>{
+  const query=new URLSearchParams(location.search);
+  const file=query.get('file'),arenaId=query.get('arena');
+  if(arenaId)BTPage.waitFor((async()=>{
+    try{await openReplays([await ArenaReplays.file(arenaId)],false)}
+    catch(error){el('status').textContent=error.message}
+  })());
+  else if(file)BTPage.waitFor((async()=>{
     try{
       const root=await rememberFolder();
       if(!await folderPermission(root,'read'))throw Error('Reconnect your workspace under Tools and reload.');
