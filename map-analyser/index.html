@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Map analyser · BT Tools</title>
+<link rel="icon" href="../assets/bt.svg">
+<link rel="stylesheet" href="../shared/base.css?v=4">
+<script src="../shared/page.js"></script>
+<link rel="stylesheet" href="../shared/maps.css">
+</head>
+<body data-tool="analyser">
+<header>
+<a href="../"><img src="../assets/bt.svg" width="26" height="26" alt="">BT Tools</a>
+<h1>Map analyser</h1>
+<bt-tools></bt-tools>
+<div>
+<button id="openMap"><svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.6" fill="none" aria-hidden="true"><path d="M2 16V4h6l2 2h8v10zM2 9h16"/></svg>Maps</button>
+<button id="saveMap">Save map</button>
+<button id="report">Save report</button>
+<button id="switch">Edit map</button>
+</div>
+</header>
+<div id="notice" role="status" hidden></div>
+<dialog aria-label="Maps"><form method="dialog"><strong>Maps</strong><button>Close</button></form>
+<p>Open a BlockTanks map file or download a copy of the current map.</p>
+<input type="file" id="mapFile" accept=".json,.tilemap,.map" hidden>
+<div class="exchange">
+<button id="importMap">Import map</button>
+<select id="mapFormat" aria-label="Map export format">
+<option value="binary">Editor file (.tilemap)</option>
+<option value="game">Game JSON (.json)</option>
+</select>
+<button id="exportMap">Export</button>
+</div>
+<details id="pasteMap">
+<summary>Paste map</summary>
+<label for="mapSource">Paste the full <code>let blockTanksMap = ...</code> line or just the JSON.</label>
+<textarea id="mapSource" rows="4" spellcheck="false" placeholder='{"map":[...], ...}'></textarea>
+<p id="pasteError" role="alert" hidden></p>
+<button id="loadPasted">Load pasted map</button>
+</details>
+<strong>Workspace maps</strong>
+<p id="message"></p><section></section></dialog>
+<iframe title="Map analyser" src="vendor/explorer.html?v=7" allowfullscreen></iframe>
+<script src="../shared/storage.js"></script>
+<script src="../shared/tools.js?v=5"></script>
+<script src="../shared/map-text.js"></script>
+<script src="../shared/maps.js?v=4"></script>
+</body>
+</html>

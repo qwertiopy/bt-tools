@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Theme editor · BT Tools</title>
+<link rel="icon" href="../assets/bt.svg">
+<link rel="stylesheet" href="../shared/base.css?v=4">
+<script src="../shared/page.js"></script>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<main>
+<header>
+<a href="../" class="back" aria-label="BT Tools main menu"><img src="../assets/bt.svg" width="26" height="26" alt="">BT Tools</a>
+<h1>Theme editor</h1>
+<div class="actions">
+<bt-tools></bt-tools>
+<bt-versions></bt-versions>
+<button id="newTheme">New</button>
+<button id="files">Folders</button>
+<button id="apply" class="primary">Apply theme</button>
+</div>
+</header>
+<div class="bar">
+<input id="name" aria-label="Theme name" maxlength="80" value="Untitled" placeholder="Theme name">
+<nav aria-label="Editing tools">
+<button id="spritesTab" aria-pressed="true">Sprites</button>
+<button id="paletteTab" aria-pressed="false">Colours</button>
+</nav>
+<span id="status" role="status"></span>
+</div>
+<div class="workspace">
+<section id="sprites">
+<div class="row"><h2>Spritesheet</h2><button id="upload">+ Add images</button></div>
+<input id="themeUpload" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+<div class="tools">
+<select id="sheetAsset" aria-label="Current image"></select>
+<select id="sheetTool" aria-label="Tool"><option value="select">Select</option><option value="pan">Pan</option></select>
+<label>Zoom <input id="sheetZoom" type="range" min="-10" max="5" step="0.25" value="0"></label>
+<button id="sheetFit">Fit</button>
+</div>
+<div class="board">
+<canvas id="sheetCanvas" width="960" height="540" aria-label="Spritesheet preview"></canvas>
+<div id="emptySheet"><div class="glyph">▦</div><strong>Drop a sprite or sheet here</strong><small>Transparent PNG recommended · WebP and JPEG supported</small><button id="browse">Choose images</button></div>
+</div>
+<div class="row hint"><small id="sheetInfo"></small><small>Drag to select · Middle drag to pan</small></div>
+<div class="tools grid">
+<label><input id="sheetGrid" type="checkbox" checked>Grid</label>
+<label><input id="sheetSnap" type="checkbox" checked>Snap</label>
+<label>Cell W<input id="sheetW" type="number" min="1" max="4096" value="32"></label>
+<label>Cell H<input id="sheetH" type="number" min="1" max="4096" value="32"></label>
+<label>Gap X<input id="sheetGapX" type="number" min="0" max="4096" value="0"></label>
+<label>Gap Y<input id="sheetGapY" type="number" min="0" max="4096" value="0"></label>
+</div>
+<div class="selection"><canvas id="spritePreview" width="128" height="128" aria-label="Selected sprite"></canvas>
+<div><div class="row"><h3>Selection</h3><button id="whole">Full image</button><button id="spriteClear">Clear</button></div>
+<div class="tools"><label>X<input id="spriteX" type="number" min="0" value="0"></label><label>Y<input id="spriteY" type="number" min="0" value="0"></label><label>W<input id="spriteW" type="number" min="1" value="1"></label><label>H<input id="spriteH" type="number" min="1" value="1"></label></div></div></div>
+<details><summary id="assetCount">Images</summary><div id="themeAssets"></div></details>
+<p id="themeAssetStatus" role="status"></p>
+</section>
+<section id="palette" hidden>
+<div class="row"><h2>Colours</h2><button id="themeReset">Reset colours</button></div>
+<div id="themeFields"></div>
+</section>
+<aside>
+<section>
+<div class="row"><h2>Live preview</h2><select id="previewWeapon" aria-label="Preview projectile"></select></div>
+<small id="projectileSize"></small>
+<label class="row"><input id="showRadius" type="checkbox">Show radius outline</label>
+<canvas id="scene" width="800" height="360" aria-label="Theme preview"></canvas>
+</section>
+<section id="assignment">
+<div class="row"><h2>Assignment</h2><small id="count"></small></div>
+<select id="spriteSlot" aria-label="Assign to"></select>
+<div class="tools"><button class="primary" id="spriteAssign">Assign selection</button><button id="spriteUnassign">Remove</button></div>
+<div id="transform"><canvas id="spriteAssignedPreview" width="128" height="128" aria-label="Transformed sprite"></canvas>
+<div class="grid"><label>Anchor X <input id="spriteAnchorX" type="number" min="0" max="1" step="0.05" value="0.5"></label><label>Anchor Y <input id="spriteAnchorY" type="number" min="0" max="1" step="0.05" value="0.5"></label><label>Scale <input id="spriteScale" type="number" min="0.05" max="20" step="0.05" value="1"></label><label>Rotation ° <input id="spriteRotation" type="number" step="1" value="0"></label><label>Flip X <input id="spriteFlipX" type="checkbox"></label><label>Flip Y <input id="spriteFlipY" type="checkbox"></label></div></div>
+<small id="projectileHint" hidden>Scale changes the artwork only. The outline shows half the base client width, independent of artwork scale.</small>
+<small id="spriteAssignmentStatus" role="status"></small>
+</section>
+<section id="colourTip" hidden><h2>Palette preview</h2><p>Assigned sprites replace their base colours. Use the Sprites tab to change or remove them.</p></section>
+</aside>
+</div>
+</main>
+<dialog id="folders" aria-labelledby="foldersTitle">
+<div class="row"><h2 id="foldersTitle">Theme folders</h2><button id="done">Close</button></div>
+<h3>Workspace themes</h3>
+<p id="libraryPath"></p>
+<div class="tools"><button id="chooseLibrary">Choose folder</button><button id="reconnect">Reconnect</button></div>
+<div class="tools"><select id="libraryThemes" aria-label="Saved themes"></select><button id="loadTheme">Open</button></div>
+<button class="primary" id="saveTheme">Save to workspace</button>
+<hr>
+<h3>Portable themes</h3>
+<p>Import a folder containing theme.json and its images. Export creates a named subfolder at your chosen location.</p>
+<div class="tools"><button id="importTheme">Import folder</button><button id="exportTheme">Export folder</button></div>
+<p id="fileStatus" role="status"></p>
+</dialog>
+<script src="../shared/storage.js"></script>
+<script src="../shared/projectiles.js?v=8"></script>
+<script src="../shared/theme.js?v=8"></script>
+<script src="../shared/tools.js?v=5"></script>
+<script src="../shared/versions.js"></script>
+<script src="theme-editor.js?v=8"></script>
+</body>
+</html>

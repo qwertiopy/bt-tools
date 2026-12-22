@@ -1,0 +1,254 @@
+/* Canvas-first editor. Shared action proportions and colours follow Neonflower. */
+#afoc-ui{position:fixed;inset:0;z-index:9000;background:#080c18;color:#e7f7f3;font:13px system-ui,sans-serif;color-scheme:dark;--mint:#7bffe0;--line:#ffffff18;--control:34px;--edge:16px;--panel-gap:24px;--panel-left:calc(var(--edge) + var(--control) + var(--panel-gap));--tools-top:calc(var(--edge) + var(--control) + 16px)}
+#afoc-ui *{box-sizing:border-box;color:inherit}#afoc-ui [hidden]{display:none!important}
+#afoc-ui #afoc-viewport{position:absolute;inset:0;overflow:hidden}#afoc-ui canvas{display:block;width:100%;height:100%;touch-action:none}
+#afoc-ui button,#afoc-ui input,#afoc-ui select{font:inherit}#afoc-ui button{cursor:pointer;border:1px solid var(--line);border-radius:4px;background:#0b1926;transition:background .15s,border-color .15s}
+#afoc-ui button:enabled:hover,#afoc-ui button[aria-pressed=true],#afoc-ui button[aria-expanded=true]{border-color:#7bffe070;background:#18332f}
+#afoc-ui button:disabled{opacity:.35;cursor:default}#afoc-ui :is(button,input,select):focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+#afoc-ui .action{position:relative;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;min-width:34px;padding:7px;color:var(--mint);flex-shrink:0}
+#afoc-ui .action svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#afoc-ui .caption{position:absolute;z-index:20;left:0;top:calc(100% + 8px);padding:6px 8px;border:1px solid var(--line);border-radius:4px;background:#0b1926;color:#e7f7f3;font-size:11px;white-space:nowrap;pointer-events:none;visibility:hidden;opacity:0}
+#afoc-ui .action:is(:hover,:focus-visible)>.caption{visibility:visible;opacity:1}
+#afoc-ui .floating{position:absolute;z-index:2;display:flex;gap:3px;align-items:center}
+#afoc-ui .top-left{left:16px;top:16px}#afoc-ui .top-right{right:16px;top:16px}#afoc-ui .top-right .caption{left:auto;right:0}
+#afoc-ui #afoc-tools{left:16px;top:var(--tools-top);flex-direction:column}#afoc-ui #afoc-tools .caption{left:calc(100% + 8px);top:0}
+#afoc-ui .bottom-right{right:16px;bottom:16px}#afoc-ui .bottom-right .caption{top:auto;bottom:calc(100% + 8px);left:auto;right:0}
+#afoc-ui .text-action{width:auto;min-width:58px;padding:7px 11px;font-size:12px}
+#afoc-ui #afoc-dirty{position:absolute;right:3px;top:3px;width:5px;height:5px;border-radius:50%;background:#ffc681;pointer-events:none}
+#afoc-ui .popover{position:absolute;z-index:5;padding:12px;background:#0d1928;border:1px solid #35564f;border-radius:5px;box-shadow:0 8px 30px #0006;max-width:calc(100vw - 32px);max-height:calc(100dvh - 90px);overflow:auto;scrollbar-width:thin;scrollbar-color:#35564f #0d1928}
+#afoc-ui .popover h2{font-size:13px;font-weight:500;margin:0 0 12px}#afoc-ui .popover header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}#afoc-ui .popover header h2{margin:0}
+#afoc-ui .popover .close{width:26px;height:26px;min-width:26px;padding:4px}
+#afoc-ui #afoc-menu-panel{right:16px;top:var(--tools-top);width:190px}#afoc-ui .menu-item{display:block;width:100%;text-align:left;padding:9px 10px;border:0;background:transparent}
+#afoc-ui #afoc-shapes-panel{left:var(--panel-left);top:min(calc(var(--tools-top) + 3 * (var(--control) + 6px)),calc(100dvh - 160px))}#afoc-ui .shape-row{display:flex;align-items:center;gap:2px}
+#afoc-ui #afoc-palette-panel{left:var(--panel-left);bottom:var(--tools-top);width:282px;max-width:calc(100vw - var(--panel-left) - var(--edge));max-height:calc(100dvh - 2 * var(--tools-top))}#afoc-ui .tabs{display:flex;gap:4px;margin-bottom:10px}#afoc-ui .tabs button{flex:1;padding:6px;font-size:11px}
+#afoc-ui #afoc-palette{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}#afoc-ui #afoc-palette .action{width:100%;height:40px;min-width:0}
+#afoc-ui #afoc-palette .caption{display:none}#afoc-ui #afoc-palette-name{min-height:16px;margin-top:10px;color:#b8cad1;font-size:12px}
+#afoc-ui .tile-preview{display:flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:2px;border:1px solid #ffffff44;box-shadow:inset 0 0 0 1px #0002;color:#08131d;font-size:10px;font-weight:650;line-height:1}
+#afoc-ui #afoc-mode-panel{right:16px;top:var(--tools-top);width:200px}#afoc-ui #afoc-view-panel{right:16px;bottom:var(--tools-top);width:180px}
+#afoc-ui label{display:flex;align-items:center;gap:8px}#afoc-ui input[type=number],#afoc-ui select{border:1px solid var(--line);border-radius:4px;background:#0b1926;padding:6px;color:inherit}#afoc-ui select{width:100%}#afoc-ui input[type=number]{width:60px}#afoc-ui input[type=checkbox]{accent-color:var(--mint)}
+#afoc-ui #afoc-context{left:var(--panel-left);top:var(--tools-top);padding:8px 12px;gap:14px;border:1px solid var(--line);border-radius:4px;background:#0b1926;max-width:calc(100vw - var(--panel-left) - var(--edge));flex-wrap:wrap;font-size:12px}
+#afoc-ui #afoc-selection-actions{display:flex;gap:5px}#afoc-ui #afoc-selection-actions button{padding:5px 8px;font-size:12px}
+#afoc-ui #afoc-status{position:absolute;z-index:6;bottom:calc(var(--edge) + var(--control) + 24px);left:50%;transform:translateX(-50%);max-width:min(460px,calc(100vw - 32px));padding:9px 12px;border:1px solid var(--line);border-radius:4px;background:#0d1928;color:#c6ddd7;font-size:12px;pointer-events:none}
+#afoc-ui #afoc-status.error{border-color:#ff829f80;color:#ffb8c7;pointer-events:auto}
+#afoc-ui dialog{margin:auto;max-width:calc(100vw - 32px);width:340px;border:1px solid #35564f;border-radius:6px;padding:20px;background:#0d1928;color:#e7f7f3;box-shadow:0 16px 60px #0008;max-height:calc(100dvh - 32px);overflow:auto}
+#afoc-ui dialog::backdrop{background:#030914b0}#afoc-ui dialog h2{font-size:18px;font-weight:500;margin:0 0 16px}#afoc-ui dialog p{font-size:13px;color:#b8cad1;line-height:1.5}#afoc-ui .dimensions{display:flex;gap:16px;flex-wrap:wrap}#afoc-ui dialog footer{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}#afoc-ui dialog footer button{padding:8px 12px}#afoc-ui .primary{background:var(--mint);color:#081813;border-color:var(--mint)}
+#afoc-ui dl{display:grid;grid-template-columns:1fr auto;gap:9px;margin:0;font-size:12px}#afoc-ui dd{margin:0;color:#b8cad1}#afoc-ui .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+body.afoc-active{overflow:hidden!important;margin:0!important}body.afoc-active #game{position:fixed!important;left:-10000px!important;top:0!important;width:1000px!important;height:700px!important;opacity:0!important;pointer-events:none!important}
+body.afoc-active #options,body.afoc-active #tile-selector{display:none!important}body.afoc-active #shadow{z-index:9400!important}body.afoc-active .prompt,body.afoc-active #loading{z-index:9500!important}
+
+/* Keep a consistent 24 px channel between the tool rail and adjacent panels. */
+#afoc-ui .bottom-left{left:var(--edge);bottom:var(--edge)}
+#afoc-ui .bottom-left .caption{top:auto;bottom:calc(100% + 8px);left:0}
+#afoc-ui #afoc-shapes-panel{max-width:calc(100vw - var(--panel-left) - var(--edge))}
+@media(pointer:coarse){
+ #afoc-ui{--control:44px}
+ #afoc-ui .action{width:44px;height:44px;min-width:44px}
+ #afoc-ui #afoc-palette{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #afoc-ui #afoc-palette .action{height:44px;min-width:0}
+ #afoc-ui .action:hover>.caption{visibility:hidden;opacity:0}
+}
+@media(max-height:560px){
+ #afoc-ui #afoc-tools{max-height:calc(100dvh - var(--tools-top) - var(--control) - 32px);overflow-y:auto}
+ #afoc-ui .popover{max-height:calc(100dvh - var(--tools-top) - var(--edge))}
+}
+
+
+
+/* Always-visible, vertically centered drawing-tools sidebar. */
+#afoc-ui{--sidebar-width:calc(var(--control) + 24px);--panel-left:calc(var(--sidebar-width) + var(--panel-gap))}
+#afoc-ui #afoc-tool-sidebar{position:absolute;inset:0 auto 0 0;z-index:4;width:var(--sidebar-width);display:flex;align-items:center;justify-content:center;padding:10px 6px;background:#0b1926;border-right:1px solid var(--line)}
+#afoc-ui #afoc-tools{position:static;display:flex;align-items:center;flex-direction:column;gap:6px;max-height:calc(100dvh - 20px);overflow-y:auto;overflow-x:visible;scrollbar-width:thin;scrollbar-color:#35564f #0b1926}
+#afoc-ui .top-left{left:var(--edge)}
+#afoc-ui .bottom-left{left:var(--edge)}
+#afoc-ui #afoc-context{left:var(--panel-left)}
+#afoc-ui #afoc-shapes-panel{left:var(--panel-left);top:50%;transform:translateY(-50%)}
+#afoc-ui #afoc-palette-panel{left:var(--panel-left)}
+#afoc-ui #afoc-mode-panel{width:270px}
+#afoc-ui #afoc-resize-form{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+#afoc-ui #afoc-resize-form h3{font-size:12px;font-weight:600;margin:0 0 10px}
+#afoc-ui #afoc-resize-form .dimensions{gap:10px}
+#afoc-ui #afoc-resize-form .dimensions label{flex:1;gap:6px;font-size:11px}
+#afoc-ui #afoc-resize-form .dimensions input{width:100%;min-width:0}
+#afoc-ui #afoc-resize-form p{font-size:11px;color:#b8cad1;line-height:1.5;margin:10px 0}
+#afoc-ui #afoc-resize{width:100%;padding:9px}
+@media(max-height:560px){
+ #afoc-ui #afoc-tools{max-height:calc(100dvh - 20px)}
+ #afoc-ui #afoc-shapes-panel{transform:none;top:min(50%,calc(100dvh - 160px))}
+}
+
+/* Compact overlay-only tools panel: the map canvas is never resized by the tools rail. */
+#afoc-ui{overflow:hidden;overflow-x:clip;--sidebar-width:calc(var(--control) + 20px);--panel-left:calc(var(--edge) + var(--sidebar-width) + var(--panel-gap))}
+body.afoc-active{overflow-x:hidden!important}
+#afoc-ui #afoc-tool-sidebar{inset:auto auto auto var(--edge);top:50%;transform:translateY(-50%);width:var(--sidebar-width);height:auto;max-height:calc(100dvh - 16px);padding:9px;border:1px solid var(--line);border-radius:4px;background:#0b1926;box-shadow:0 7px 28px #0008;overflow:visible}
+#afoc-ui #afoc-tools{width:100%;max-height:calc(100dvh - 34px);overflow:visible;scrollbar-width:thin;scrollbar-color:#35564f #0b1926}
+#afoc-ui #afoc-tool-sidebar .action{margin-inline:auto}
+ /* All tool buttons share ONE rail border/background. Individual regions only highlight on hover/selection. */
+ #afoc-ui #afoc-tool-sidebar #afoc-tools>.action{
+   width:var(--control);height:var(--control);min-width:var(--control);
+   flex:0 0 var(--control);margin:0;padding:7px;
+   background:transparent;border:0;border-radius:0;box-shadow:none;
+   transition:background-color .15s ease;
+ }
+ #afoc-ui #afoc-tool-sidebar #afoc-tools>.action:first-child{border-radius:2px 2px 0 0}
+ #afoc-ui #afoc-tool-sidebar #afoc-tools>.action:last-child{border-radius:0 0 2px 2px}
+ #afoc-ui #afoc-tool-sidebar #afoc-tools>.action:is(:enabled:hover,:focus-visible,[aria-pressed="true"],[aria-expanded="true"]){
+   background:#18332f;border:0;
+ }
+ #afoc-ui #afoc-tool-sidebar #afoc-tools>.action:focus-visible{outline-offset:-2px}
+/* Popover coordinates are calculated from their actual button on every open/resize. */
+#afoc-ui .popover{overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;max-width:calc(100% - 16px);min-width:0;overflow-wrap:anywhere}
+#afoc-ui #afoc-menu-panel,#afoc-ui #afoc-shapes-panel,#afoc-ui #afoc-palette-panel,#afoc-ui #afoc-mode-panel,#afoc-ui #afoc-resize-panel,#afoc-ui #afoc-view-panel{inset:auto;transform:none;max-width:calc(100% - 16px)}
+#afoc-ui #afoc-menu-panel{width:190px}
+#afoc-ui #afoc-resize-panel{width:270px}
+#afoc-ui #afoc-mode-panel{width:200px}
+#afoc-ui #afoc-palette-panel{width:282px}
+#afoc-ui #afoc-resize-form{border:0;margin:0;padding:0}
+#afoc-ui #afoc-resize-form .dimensions label{min-width:0}
+#afoc-ui #afoc-resize-form .dimensions input{min-width:0;max-width:100%}
+#afoc-ui #afoc-context{top:50%;transform:translateY(-50%);max-width:calc(100% - var(--panel-left) - 8px);overflow-x:hidden}
+#afoc-ui #afoc-tools .caption{display:block}
+@media(max-height:560px){#afoc-ui #afoc-tool-sidebar{top:50%}#afoc-ui #afoc-tools{max-height:calc(100dvh - 34px)}}
+
+/* When the rail must scroll vertically, hide only the clipped tool tips; never show horizontal scrollbars. */
+@media(max-height:560px){
+ #afoc-ui #afoc-tools{overflow-y:auto;overflow-x:hidden}
+ #afoc-ui #afoc-tools .caption{display:none}
+}
+
+
+/* Tighter tool cluster and button-local tooltips, without adding horizontal overflow. */
+#afoc-ui #afoc-tools{gap:0}
+#afoc-ui #afoc-tool-sidebar .action>.caption{
+ left:calc(100% + 9px);right:auto;top:50%;bottom:auto;
+ transform:translateY(-50%);white-space:nowrap;
+}
+#afoc-ui #afoc-shapes-panel{
+ width:max-content;
+ padding:7px;
+ overflow-x:hidden;
+}
+#afoc-ui #afoc-shapes-panel header{gap:7px;margin-bottom:5px}
+#afoc-ui #afoc-shapes-panel header h2{margin:0;white-space:nowrap}
+#afoc-ui #afoc-shapes-panel .shape-row{gap:2px;flex-wrap:nowrap}
+#afoc-ui #afoc-shapes-panel .shape-row>.action{padding:6px}
+#afoc-ui #afoc-shapes-panel .close{width:25px;height:25px;min-width:25px}
+/* 5–75 map dimensions: compact two-digit inputs, labels never wrap. */
+#afoc-ui #afoc-resize-panel{width:250px}
+#afoc-ui #afoc-resize-form .dimensions{
+ display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:8px;
+}
+#afoc-ui #afoc-resize-form .dimensions label{
+ display:inline-flex;flex:0 1 auto;min-width:0;gap:5px;white-space:nowrap;
+}
+#afoc-ui #afoc-resize-form .dimensions input{
+ box-sizing:border-box;flex:0 0 46px;width:46px;min-width:46px;max-width:46px;
+ padding:4px 2px;text-align:center;font-variant-numeric:tabular-nums;
+}
+#afoc-ui #afoc-resize{
+ display:flex;align-items:center;justify-content:center;text-align:center;
+ width:max-content;max-width:100%;min-width:118px;margin:10px auto 0;
+ min-height:var(--control);padding:6px 12px;
+ color:var(--mint);background:#0b1926;border:1px solid var(--line);border-radius:4px;
+}
+@media(max-height:560px){
+ #afoc-ui #afoc-tools{gap:0}
+}
+
+/* Tool-specific options are anchored to the active icon by JS, never to the rail midpoint. */
+#afoc-ui #afoc-context{
+ left:0;top:0;bottom:auto;right:auto;transform:none;
+ max-width:calc(100% - 16px);width:max-content;
+ min-width:0;overflow-x:hidden;overflow-y:auto;
+}
+
+/* Small stable tile palette: compact grid, a permanently bottom-anchored category row. */
+#afoc-ui #afoc-palette-panel{
+ display:flex;flex-direction:column;gap:0;
+ width:202px;height:204px;min-height:0;max-width:calc(100% - 16px);
+ padding:8px;overflow:hidden;
+}
+#afoc-ui #afoc-palette-panel>header{
+ flex:0 0 auto;min-height:25px;margin-bottom:3px;
+}
+#afoc-ui #afoc-palette-panel>header h2{font-size:12px;line-height:1.1}
+#afoc-ui #afoc-palette{
+ order:1;flex:1 1 auto;min-height:0;min-width:0;
+ display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
+ align-content:start;grid-auto-rows:30px;gap:3px;
+ overflow-y:auto;overflow-x:hidden;
+ scrollbar-width:thin;scrollbar-color:#35564f #0d1928;
+}
+#afoc-ui #afoc-palette .action{
+ width:100%;height:30px;min-width:0;min-height:0;
+ padding:3px;justify-self:center;border-radius:5px;
+}
+#afoc-ui #afoc-palette .tile-preview{width:20px;height:20px;font-size:9px}
+#afoc-ui #afoc-palette-name{
+ order:2;flex:0 0 auto;margin:3px 0;min-height:14px;
+ line-height:14px;font-size:10px;white-space:nowrap;
+ overflow:hidden;text-overflow:ellipsis;
+}
+#afoc-ui #afoc-palette-panel>.tabs{
+ order:3;flex:0 0 auto;position:relative;
+ display:flex;gap:3px;align-items:center;
+ margin:0;padding-top:5px;border-top:1px solid var(--line);
+}
+#afoc-ui #afoc-palette-panel>.tabs button{
+ flex:1 1 0;min-width:0;padding:5px 2px;
+ font-size:10px;line-height:1.1;white-space:nowrap;
+}
+#afoc-ui #afoc-tile-toggle{width:30px;height:30px;min-width:30px;padding:4px}
+#afoc-ui #afoc-tile-toggle .tile-preview{width:18px;height:18px}
+@media(pointer:coarse){
+ #afoc-ui #afoc-palette-panel{width:220px;height:248px}
+ #afoc-ui #afoc-palette{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:44px}
+ #afoc-ui #afoc-palette .action{height:44px;min-height:44px}
+ #afoc-ui #afoc-tile-toggle{width:44px;height:44px;min-width:44px}
+}
+/* One pill-shaped tool surface, with equally rounded individual highlight regions. */
+#afoc-ui #afoc-tool-sidebar{border-radius:22px}
+#afoc-ui #afoc-tool-sidebar #afoc-tools>.action,
+#afoc-ui #afoc-tool-sidebar #afoc-tools>.action:first-child,
+#afoc-ui #afoc-tool-sidebar #afoc-tools>.action:last-child{border-radius:10px}
+/* Match the rest of the editor's normal hover treatment on the Resize submit control. */
+#afoc-ui #afoc-resize:enabled:hover,
+#afoc-ui #afoc-resize:focus-visible{
+ background:#18332f;border-color:#7bffe070;
+}
+
+/* Invisible popover tooltips must not create internal scrollbars. */
+#afoc-ui .action:not(:hover):not(:focus-visible)>.caption{display:none}
+
+/* Keep the lower tile picker reachable on short touch screens. */
+@media(pointer:coarse) and (max-height:500px){#afoc-ui #afoc-tool-sidebar{max-height:calc(100dvh - 140px);overflow-y:auto;overflow-x:hidden}}
+
+/* Complete tile rows and stable category controls. */
+#afoc-ui #afoc-palette-panel{height:auto;max-height:none}
+#afoc-ui #afoc-palette{flex:none;overflow:hidden;grid-auto-rows:34px}
+#afoc-ui #afoc-palette .action{height:34px;min-height:34px}
+/* Captions can extend beyond the small Shapes panel without becoming scroll content. */
+#afoc-ui #afoc-shapes-panel{overflow:visible}
+@media(pointer:coarse){
+ #afoc-ui #afoc-palette{grid-auto-rows:44px}
+ #afoc-ui #afoc-palette .action{height:44px;min-height:44px}
+ #afoc-ui #afoc-palette-panel>.tabs button{min-height:34px}
+}
+/* Seven tools fit in four rows; no scrolling or clipped active tool on short screens. */
+@media(max-height:560px){
+ #afoc-ui #afoc-tool-sidebar{width:calc(2 * var(--control) + 20px);max-height:none;overflow:visible}
+ #afoc-ui #afoc-tools{display:grid;grid-template-columns:repeat(2,var(--control));max-height:none;overflow:visible;width:auto}
+ #afoc-ui #afoc-tools .caption{display:block}
+}
+
+/* Fixed five-column inventory; labels never participate in the scrolling grid. */
+#afoc-ui #afoc-palette{overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;scrollbar-width:thin;scroll-snap-type:y proximity}
+#afoc-ui #afoc-palette .action{scroll-snap-align:start}
+#afoc-ui #afoc-palette-name{position:static;flex:none;margin:6px 0 3px;min-height:14px}
+#afoc-ui #afoc-tile-toggle[aria-expanded=true]>.caption{display:none}
+/* Drag the rail or any tool vertically. A collapsed rail retains the active icon. */
+#afoc-ui #afoc-tool-sidebar{touch-action:none;user-select:none;cursor:grab}
+#afoc-ui #afoc-tool-sidebar.dragging,#afoc-ui #afoc-tool-sidebar.dragging button{cursor:grabbing}
+#afoc-ui #afoc-tool-sidebar.dragging .caption{display:none}
+#afoc-ui #afoc-tool-sidebar.collapsed{width:calc(var(--control) + 20px)}
+#afoc-ui #afoc-tool-sidebar.collapsed #afoc-tools{display:flex}
+#afoc-ui #afoc-tool-sidebar.collapsed #afoc-tools>.action:not([aria-pressed=true]){display:none}

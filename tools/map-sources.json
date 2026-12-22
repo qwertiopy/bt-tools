@@ -1,0 +1,40 @@
+{
+  "sources": {
+    "blocktanks map editor": {
+      "revision": "ee846eb365adebcef6d426e432b01e6c3c313b92",
+      "files": {
+        "native-reference/tilemap.min.js": "2fcea84aaae8d207f3849678a217371e7638e20309b9dd5e390c05c4122abfa0",
+        "native-reference/mapConverter.js": "158722695bac6079860e2090fd0ebd01793c4bc2a967a9c26a35b7da6dbffc9a",
+        "src/ui.css": "ab6164a4988a6748824c50f4c10e8244fbc28eb1b2334a71417cf4a54e195f5a",
+        "src/ui.js": "f7ff8b9b88c3f41997abb86a3c32e29b5e791e35361425246b3a96830f781b7c",
+        "test/native-host.html": "9664a3d4a67cf4982d2f23223eb35e503b56d821d25062168db5956a1ca3fe19"
+      }
+    },
+    "bt map analyser": {
+      "revision": "50445a45ee89c75d58010015555c663f166726ef",
+      "files": {
+        "outputs/explorer.html": "f978f0926116acb65a4bb9d26950b7e7a4c9667729b36c955e674be2a6792bac",
+        "outputs/viewer.html": "3e86fc9cc7470135d6d9b7912fc2f8f0bf06d38ff8551de31bc2f066e3e8087d"
+      }
+    }
+  },
+  "outputs": {
+    "map-editor/vendor/tilemap.min.js": "2fcea84aaae8d207f3849678a217371e7638e20309b9dd5e390c05c4122abfa0",
+    "map-editor/vendor/mapConverter.js": "130106971f08ee23115ad3c55fc01bfeeb278bbba7272fd93783cbe56c9b21ad",
+    "map-editor/vendor/ui.css": "ab6164a4988a6748824c50f4c10e8244fbc28eb1b2334a71417cf4a54e195f5a",
+    "map-editor/vendor/host.js": "73f0c5e04209cd685e7008e0786f8955f0c8dc39fc5abb596bfefb635729e768",
+    "map-editor/vendor/editor.html": "76d987056963c653628ac75697f8a2a53e68c4eee40bc257dd1e02426d504212",
+    "map-editor/vendor/ui.js": "980024ad8c2d2f498b0388ab40965aab4744857a652df6e7a09ac422b4566f09",
+    "map-analyser/vendor/atlas-data.js": "d5f3c82ea7cf749e292f16c166f7bebb0f566ff95716566e456f30f744b912fd",
+    "map-analyser/vendor/map-model.js": "4cabda284b2ed336625bcb07f223724ae76a3a42c235a4423bf803fac72d197d",
+    "map-analyser/vendor/visibility-model.js": "9ef43d45cd1d65c4be3cc7a84b30c068deeacecc487d1861aad583670fd64a4e",
+    "map-analyser/vendor/cacheAll-worker.js": "3331cea60c679d3d5844801ca58d219cff70d55d79b1256d66e08a0660a08a67",
+    "map-analyser/vendor/compare-worker.js": "4337c6cfa6eddb4cbabab9a70ee70ddb36a93d34a9a4a5011817667289ac3e42",
+    "map-analyser/vendor/region-worker.js": "fa6258b2aff8e35881eadd551a4bacc4c983e1a245394d46e2879a7c265252aa",
+    "map-analyser/vendor/visibility-worker.js": "8c3e434c5d953fe7d205f04dfc2c249205426c1be383119e63ed384f8b5a2a96",
+    "map-analyser/vendor/explorer.js": "6208c5d1ccb3dbd32a2ea9cc274b763af48aa65ff6e7bc209c64a65824e0b4a5",
+    "map-analyser/vendor/explorer.html": "f22247153f64093afe2f476553b2f8b4e97c8ea1563bcc3b77de3ac22c5cd16c",
+    "map-analyser/vendor/viewer.js": "3c2feccc6fe7a36741d76e81ad2ed400026392aa4484a1bb50a5d6450f5d888a",
+    "map-analyser/vendor/viewer.html": "5c807c6585b2e6be70bed7964eee4b08ae48173451a18e2d45ee78d7a7a56fe7"
+  }
+}

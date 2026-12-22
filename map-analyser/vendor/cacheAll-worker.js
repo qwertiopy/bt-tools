@@ -1,0 +1,2 @@
+importScripts('visibility-model.js');importScripts('../position-cover.js');
+self.onmessage=async e=>{try{const m=new VisibilityModel(e.data.grid,e.data.result.connectStraightEdges);for(const id of e.data.ids){try{const view=await m.inspectRegion(e.data.result,id);self.postMessage({type:'region',id,view});}catch(error){self.postMessage({type:'skip',id,error:error.message});}}self.postMessage({type:'done'});}catch(error){self.postMessage({type:'error',error:error.message});}};

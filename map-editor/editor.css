@@ -1,0 +1,79 @@
+@import url("../shared/motion.css");
+/* BT Tools skin. Leave native hit targets, panel placement and shortcuts intact. */
+#afoc-ui{
+  --mint:#74e4c2;--line:#2b3949;--panel:#151c25;--ink:#edf4fc;--sub:#a6b6c8;
+  --lift:0 6px 22px #03081055;
+  background:radial-gradient(#24303e 1px,transparent 1px) center / 20px 20px,#0c1016;
+  color:var(--ink);font:14px/1.4 system-ui,sans-serif
+}
+#afoc-ui :is(button,input,select){accent-color:var(--mint)}
+#afoc-ui :is(.floating:not(.bottom-left),#afoc-tool-sidebar,.popover,dialog,#afoc-status,#afoc-context){
+  background:var(--panel);border:1px solid var(--line);border-radius:13px;box-shadow:var(--lift)
+}
+#afoc-ui :is(.top-left,.top-right,.bottom-right){padding:5px;gap:3px}
+#afoc-ui :is(button,.action){border-radius:8px;background:#202b38;color:#d7e3f0}
+#afoc-ui .floating .action:not(#afoc-tile-toggle),#afoc-ui .menu-item{background:transparent;border-color:transparent}
+#afoc-ui .action svg{stroke-width:1.8}
+#afoc-ui .floating .action:enabled:hover,#afoc-ui button:enabled:hover,
+#afoc-ui #afoc-tool-sidebar #afoc-tools>.action:enabled:hover{
+  background:#273646;color:var(--mint)
+}
+#afoc-ui #afoc-tools{gap:3px}
+#afoc-ui #afoc-tool-sidebar #afoc-tools>.action:is(:first-child,:last-child,button){border-radius:8px}
+#afoc-ui #afoc-tool-sidebar #afoc-tools>button.action:enabled:is([aria-pressed=true],[aria-expanded=true]),
+#afoc-ui .floating button.action:enabled[aria-expanded=true]:not(#afoc-tile-toggle),#afoc-ui #afoc-resize,
+#afoc-ui .tabs button[aria-pressed=true],#afoc-ui dialog button[type=submit]{
+  background:var(--mint);color:#0c191e;font-weight:650
+}
+#afoc-ui #afoc-save,#afoc-ui #afoc-mode-name{color:var(--mint)}
+#afoc-ui #afoc-mode-toggle[aria-expanded=true] #afoc-mode-name{color:inherit}
+#afoc-ui #afoc-mode-name{font-size:13px;font-weight:650}
+#afoc-ui #afoc-dirty{background:#ffb46e;width:6px;height:6px}
+#afoc-ui .action>.caption:not(#afoc-tile-name){display:none!important}
+.bt-tip{position:fixed;z-index:12000;pointer-events:none;max-width:calc(100vw - 18px);
+  font:500 12px/1.4 system-ui;color:#edf4fc;background:#202b38;border:1px solid #425268;
+  padding:6px 10px;border-radius:8px;box-shadow:0 4px 14px #0006}
+#afoc-ui #afoc-palette-panel #afoc-palette-name{height:20px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#afoc-ui #afoc-palette-panel .tabs button{font-weight:600}
+@media(max-width:699px){#afoc-ui #afoc-tile-toggle #afoc-tile-name{display:none!important}}
+#afoc-ui #afoc-context{padding:7px 12px;color:var(--sub);font-size:13px}
+#afoc-ui #afoc-context::before{content:attr(data-label);font-weight:650;color:var(--mint)}
+#afoc-ui select,#afoc-ui input[type=number]{background:#0f161f;border:1px solid #344354;border-radius:7px;color:var(--ink);padding:6px}
+#afoc-ui .popover{padding:15px}
+#afoc-ui .popover h2,#afoc-ui dialog h2{font-size:16px;font-weight:650;letter-spacing:-.3px;color:var(--ink)}
+#afoc-ui #afoc-menu-panel{width:240px}
+#afoc-ui #afoc-menu-panel .menu-item{padding:9px 10px;font-size:13px;text-align:left}
+#afoc-ui #afoc-menu-panel .menu-item:hover{background:#223040;color:var(--mint)}
+#afoc-ui #afoc-menu-panel #afoc-export,#afoc-ui #afoc-menu-panel #afoc-help{margin-top:8px;border-top:1px solid var(--line)}
+#afoc-ui #afoc-palette-panel>header h2{font-size:14px}
+#afoc-ui #afoc-palette-panel>.tabs button{font-size:11px;padding-block:7px}
+#afoc-ui #afoc-palette .action[aria-pressed=true]{outline:2px solid var(--mint);outline-offset:-2px;background:#203c39}
+#afoc-ui #afoc-palette-name{color:var(--mint);font-weight:600}
+#afoc-ui #afoc-tile-toggle{height:46px;padding:8px 12px;gap:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:var(--lift)}
+#afoc-ui #afoc-tile-toggle:after{content:"▴";color:var(--sub)}
+#afoc-ui #afoc-tile-toggle[aria-expanded=true]:after{content:"▾"}
+#afoc-ui #bt-dimensions{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);z-index:1;pointer-events:none;font-size:12px;font-variant-numeric:tabular-nums;color:var(--sub);background:#0c1016eb;padding:4px 10px;border-radius:8px}
+#afoc-ui #afoc-status.error{color:#ffb8c7;border-color:#824655}
+#afoc-ui dialog::backdrop{background:#030810cc}
+@media(min-width:700px),(max-width:699px) and (min-height:620px){
+  #afoc-ui #afoc-context{left:50%!important;top:16px!important;transform:translateX(-50%)!important;min-height:46px;max-width:calc(100% - 350px)}
+}
+@media(min-width:700px){
+  #afoc-ui #afoc-tile-toggle{width:auto;max-width:245px}
+  #afoc-ui #afoc-tile-toggle #afoc-tile-name{display:block;position:static;opacity:1;visibility:visible;padding:0;box-shadow:none;background:none;border:0;color:var(--ink);font-size:13px;font-weight:550;overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-width:699px){
+  #afoc-ui #bt-dimensions,#afoc-ui #afoc-context::before,#afoc-ui #afoc-tile-toggle:after{display:none}
+  #afoc-ui #afoc-tile-toggle{width:46px}
+  #afoc-ui :is(.top-left,.top-right,.bottom-right){padding:3px;gap:0}
+}
+@media(max-width:699px) and (min-height:620px){
+  #afoc-ui #afoc-context{top:74px!important;max-width:calc(100% - 24px)}
+  #afoc-ui #afoc-context::before{display:inline}
+}
+@media(max-width:400px){
+  #afoc-ui .top-left{left:6px}
+  #afoc-ui .top-right{right:6px}
+  #afoc-ui .top-right .text-action{min-width:44px;padding:4px}
+}
+@media(max-height:560px){#afoc-ui #afoc-tools{gap:0}}

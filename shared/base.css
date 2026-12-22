@@ -1,0 +1,45 @@
+@import url("./motion.css");
+
+/* Fade the entire old snapshot to the site background. The live page
+   fades in once both the outgoing snapshot and tool setup are finished. */
+html[data-page=waiting] :is(body,dialog),html[data-page=waiting] dialog::backdrop{opacity:0}
+html[data-page=waiting] body{pointer-events:none}
+@media (prefers-reduced-motion:no-preference){
+  @view-transition{navigation:auto}
+  :root{--page-fade:140ms}
+  ::view-transition{background:var(--bg)}
+  ::view-transition-group(root){animation-duration:var(--page-fade)}
+  ::view-transition-old(root){animation:bt-in var(--page-fade) ease-in reverse both}
+  ::view-transition-new(root){animation:none;opacity:0}
+  html[data-page] body{transition:opacity var(--page-fade) ease-in-out}
+  html[data-page=leaving] body{opacity:0;pointer-events:none}
+  html[data-page=waiting] dialog,html[data-page=waiting] dialog::backdrop{transition:none}
+}
+/* Shared foundation for BT Tools pages. Tool styles load after this file. */
+:root{
+  color-scheme:dark;
+  --bg:#0c1016;
+  --surface:#151c25;
+  --edge:#2b3644;
+  --muted:#a2b0c2;
+  --ink:#edf4fc;
+  --mint:#74e4c2;
+  --control:#202b38;
+  --radius:8px;
+  font:14px/1.5 system-ui,sans-serif;
+  color:var(--ink);
+  background:var(--bg)
+}
+*{box-sizing:border-box}
+body{margin:0}
+html{scrollbar-gutter:stable}
+html:has(body[data-tool]){scrollbar-gutter:auto}
+body:has(dialog[open]){overflow:hidden}
+button,summary,a{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:disabled{cursor:default}
+[hidden]{display:none!important}
+button,select,input,textarea{font:inherit;color:inherit;accent-color:var(--mint)}
+button,select,summary{cursor:pointer}
+:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+dialog{background:var(--surface);color:var(--ink);border:1px solid var(--edge);border-radius:16px}
+dialog::backdrop{background:#030810cc}

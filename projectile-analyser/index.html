@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projectile analyser · BT Tools</title>
+<link rel="icon" href="../assets/bt.svg">
+<link rel="stylesheet" href="../shared/base.css?v=4">
+<script src="../shared/page.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a href="../"><img src="../assets/bt.svg" width="26" alt="">BT Tools</a><h1>Projectile analyser</h1><bt-tools></bt-tools></header>
+<main>
+<h2>Wall contact by weapon</h2>
+<p>Measure how far projectile centres are from a flat wall at impact. All replays stay on this device.</p>
+<div class="actions">
+<button id="library">Scan library</button><button id="folder">Choose folder</button><button id="pick">Select replays</button>
+<input type="file" multiple hidden id="files" accept=".btnks">
+<button id="cancel" hidden>Stop scan</button>
+</div>
+<progress hidden id="progress"></progress>
+<p id="status" role="status"></p>
+<section>
+<div class="actions"><h3 id="source">Results</h3>
+<select id="units" aria-label="Distance units"><option value="1">Game units</option><option value="100">Blocks</option></select>
+<button id="save" disabled>Export JSON</button></div>
+<p id="summary"></p>
+<div class="scroll"><table>
+<thead><tr><th>Weapon</th><th>Evidence</th><th>Replays</th><th>Contacts</th><th>Est. radius</th><th>Est. diameter</th></tr></thead>
+<tbody></tbody></table></div>
+<p>100 units = 1 block. These are estimates of wall clearance. Tank collisions, corner shape and explosion range can differ.</p>
+</section>
+<details><summary>How to interpret the measurements</summary>
+<p>Each bounce must reflect across an exposed solid wall with clear floor on the other side. Short segments and points near corners are excluded. Rocket, sniper and minigun use less certain endpoints, which may include other causes of termination. Sniper measures the beam’s effective half-width.</p>
+<p>Coordinates are treated as truncated integers. The fit estimates the gap at a grazing angle to reduce the effect of movement between simulation steps. The table requires 30 usable angles with sufficient variation, five contributing files and agreement with the 99th percentile bin edge within 1.25 units. These checks cannot establish exact server constants.</p>
+<p>Counts include perpendicular hits excluded from the fit. The JSON export includes both evidence types, signed distance histograms and fit counts. Negative gaps indicate points recorded inside a wall. Weapon names follow the replay player. Type 2 is Flashbang, identified in the client.</p>
+</details>
+</main>
+<script src="../shared/storage.js"></script>
+<script src="../shared/tools.js?v=5"></script>
+<script src="app.js?v=7"></script>
+</body></html>

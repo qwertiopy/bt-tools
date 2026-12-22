@@ -1,0 +1,31 @@
+/* Change opacity only. Hover, focus and menu transitions keep hit boxes fixed. */
+@keyframes bt-in{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+  :where(button,a,select,summary,input,textarea){
+    transition:background-color 95ms ease,color 95ms ease,border-color 95ms ease
+  }
+  :where(#afoc-palette .action,.menu,.popover,#afoc-context,#afoc-status,#notice,.bt-tip,
+    #sprites,#palette,#assignment,#colourTip,#player,#empty,#preview,
+    .file-panel,#ta-block-controls,#ta-edge-controls,#ta-position-compare,
+    #ta-region-inspection,#ta-edge-angles,#ta-viewer-toolbar,
+    details[open]>:not(summary)){
+    animation:bt-in 100ms ease-out
+  }
+  /* Use discrete transitions only for top-layer dialogs. Hidden form fields
+     and closed popovers must immediately stop intercepting input. */
+  dialog,dialog::backdrop{
+    opacity:0;
+    transition:opacity 100ms ease,display 100ms allow-discrete,overlay 100ms allow-discrete
+  }
+  dialog[open],dialog[open]::backdrop{opacity:1}
+  @starting-style{
+    dialog[open],dialog[open]::backdrop{opacity:0}
+  }
+  @supports selector(details::details-content){
+    details::details-content{opacity:0;transition:opacity 95ms ease}
+    details[open]::details-content{opacity:1}
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after,dialog::backdrop{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}

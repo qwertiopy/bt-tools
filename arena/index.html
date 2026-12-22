@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Practice arena · BT Tools</title>
+<link rel="icon" href="../assets/bt.svg">
+<link rel="stylesheet" href="../shared/base.css?v=4">
+<script src="../shared/page.js"></script>
+<link rel="stylesheet" href="arena.css">
+</head>
+<body data-tool="arena">
+<main>
+  <canvas aria-label="Practice arena. WASD to move, mouse to aim and shoot, Escape to pause."></canvas>
+  <button id="pause" hidden aria-label="Pause" title="Pause (Esc)">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="2" width="3" height="12" rx="1"/><rect x="10" y="2" width="3" height="12" rx="1"/></svg>
+  </button>
+  <div id="state" role="status" hidden></div>
+  <div id="overlay">
+    <section>
+      <header>
+        <a href="../"><img src="../assets/bt.svg" width="22" height="22" alt="">BT Tools</a>
+        <bt-tools></bt-tools>
+      </header>
+      <h1 id="heading">Practice arena</h1>
+      <div id="score" hidden><strong id="player">You <b id="blue">0</b></strong> · <strong id="bot"><b id="red">0</b> Bot</strong></div>
+      <button id="play">Start practice</button>
+      <div class="controls">
+        <button id="settings">Settings</button>
+        <button id="reset" hidden>Restart</button>
+        <a id="theme" href="../theme-editor/" target="_blank" rel="noopener">Theme · Default</a>
+      </div>
+      <footer>WASD to move · Hold click to fire<br>G + drag to move the bot · Esc to pause</footer>
+    </section>
+  </div>
+</main>
+<dialog id="timers" aria-labelledby="settingsTitle">
+  <form>
+    <h2 id="settingsTitle">Arena settings</h2>
+    <div class="options">
+    <label>Follow distance (blocks) <input id="range" type="number" required min="1" max="25" step=".1" value="5"></label>
+    <label>Attack rhythm (seconds) <input id="rhythm" type="number" required min="0.1" max="10" step=".05" value="0.5"></label>
+    <label>Respawn (seconds) <input id="delay" type="number" required min="0" max="60" step=".1" value="5"></label>
+    <label>Protection (seconds) <input id="shield" type="number" required min="0" max="60" step=".1" value="4"></label>
+    </div>
+    <div class="rowActions"><h3>Attack cycle</h3><button type="button" id="defaults">Reset cycle</button></div>
+    <p>Each row fires together, up to five shots total. The bot waits for enough free slots. Snipers charge the whole row for 0.5 s.</p>
+    <div class="attacks">
+      <div class="attack labels"><span>#</span><span>Sniper</span><span>Regular</span><span>Rapid</span></div>
+      <div id="cycle"></div>
+    </div>
+    <button type="button" id="add">+ Add attack</button>
+    <div class="actions"><button type="button" id="cancel">Cancel</button> <button class="apply">Apply and restart</button></div>
+  </form>
+</dialog>
+<script src="../shared/storage.js"></script>
+<script src="../shared/tools.js?v=6"></script>
+<script src="../shared/projectiles.js?v=8"></script>
+<script src="../shared/theme.js?v=8"></script>
+<script src="simulation.js"></script>
+<script src="arena.js"></script>
+</body>
+</html>

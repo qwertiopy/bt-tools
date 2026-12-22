@@ -1,0 +1,87 @@
+:root{font-size:15px}
+main{max-width:1320px;margin:auto;padding:0 4vw 2rem}
+header,nav,.row,.brand,button,.score,.controls{display:flex;align-items:center;gap:10px}
+header,.row{justify-content:space-between}
+header{height:80px}
+.brand{font-size:18px;letter-spacing:-.6px;font-weight:700}
+.brand a{display:flex;align-items:center;gap:9px;text-decoration:none;color:inherit}
+.brand a:hover{color:var(--mint)}
+.brand small{border-left:1px solid var(--edge);padding-left:12px}
+small,.muted,summary{color:var(--muted)}
+button,select{font:inherit;font-size:14px;font-weight:550;color:inherit;cursor:pointer;border:none;background:transparent;padding:0 12px;height:38px;border-radius:9px;justify-content:center}
+button:hover,select:hover,button[aria-expanded=true]{background:#293340}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.primary,.primary:hover{background:var(--mint);color:#08271f}
+.primary:hover{filter:brightness(1.08)}
+.secondary,select{background:#202733}
+#empty{max-width:640px;margin:clamp(32px,15vh,180px) auto 0;text-align:center;padding:64px 18px;border:1px dashed #465264;border-radius:22px;background:#131922}
+#empty>svg{color:var(--mint);width:58px;height:58px}
+h1{font-size:clamp(25px,4vw,36px);letter-spacing:-1.3px;margin:16px 0 4px}
+p{margin:0 0 22px}
+#empty button{margin:0 auto 16px;height:44px;padding:0 22px}
+.drag #empty,.drag #player{outline:2px solid var(--mint)}
+#status{text-align:center;margin:14px;color:var(--muted);font-size:13px}
+#status.error{color:#ff998e}
+#player{background:#151b24;border:1px solid var(--edge);border-radius:16px;position:relative}
+#player:fullscreen{display:flex;flex-direction:column;border:0;border-radius:0}
+#player:fullscreen.focused-view,#player:fullscreen.focused-view canvas{cursor:none}
+#player:fullscreen.focused-view canvas:focus{outline:none}
+#player:fullscreen.focused-view :is(#match,footer,#feed){display:none}
+#match{padding:14px 20px}
+#mapName{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.score{font-variant-numeric:tabular-nums;font-weight:700;font-size:18px}
+.score span{display:flex;align-items:center;gap:8px}
+.score span:before{content:"";width:10px;height:10px;border-radius:3px;background:currentColor}
+#blue{color:#6ebaff}
+#red{color:#ff827b}
+#stage{background:#080c11;position:relative;display:grid;place-items:center;overflow:hidden;flex:1}
+canvas{width:100%;height:clamp(220px,min(54vw,69vh),800px);object-fit:contain;cursor:pointer}
+:fullscreen canvas{position:absolute;height:100%}
+#feed{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:#090e16e8;padding:6px 14px;border-radius:8px;pointer-events:none;font-size:13px;white-space:nowrap;max-width:95%;overflow:hidden;text-overflow:ellipsis}
+#feed:empty{display:none}
+footer{padding:8px 16px 14px;position:relative}
+#track{position:relative;display:flex;align-items:center;height:28px}
+#scrub{width:100%;margin:0;cursor:pointer;accent-color:var(--mint)}
+#markers{position:absolute;inset:0 8px;pointer-events:none}
+#markers i{position:absolute;top:0;height:5px;width:2px;background:#ffaf84}
+.controls{gap:4px}
+.controls button{padding:0;width:38px}
+.controls button.primary{border-radius:50%}
+#time{font-size:13px;font-variant-numeric:tabular-nums;margin-left:8px}
+.spacer{flex:1}
+.menu{position:absolute;right:12px;bottom:70px;width:min(320px,94%);padding:16px;border:1px solid #374153;border-radius:14px;background:#191f29;box-shadow:0 10px 32px #0007;max-height:min(55vh,380px);overflow:auto;z-index:2}
+.menu label,.menu button{display:flex;justify-content:space-between;width:100%;padding:9px 4px;cursor:pointer;height:auto;text-align:left}
+.menu input{accent-color:var(--mint);width:17px;height:17px}
+.menu strong{display:block;margin-bottom:10px}
+.menu small{display:block;margin-top:10px}
+#events button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#events time{color:var(--mint);font-variant-numeric:tabular-nums}
+details{margin:12px 0;border-top:1px solid var(--edge);padding-top:12px}
+summary{cursor:pointer}
+pre{white-space:pre-wrap;font:12px/1.5 monospace}
+dialog{background:#151b24;color:inherit;border:1px solid var(--edge);border-radius:18px;width:min(540px,94vw);padding:22px;max-height:90vh}
+dialog::backdrop{background:#03060bd9}
+dialog h2{font-size:20px;margin:0}
+dialog input{width:100%;background:#0c1015;border:1px solid #374153;padding:10px;border-radius:8px;font:inherit;color:inherit}
+dialog .row,dialog p,dialog video,dialog progress{margin:0 0 14px}
+dialog label{flex:1;min-width:0;color:var(--muted)}
+dialog video,dialog progress{width:100%;accent-color:var(--mint)}
+dialog a{padding:9px 14px;border-radius:9px;text-decoration:none;font-weight:600}
+#addFiles{margin-bottom:14px}
+#collection>.row{flex-wrap:wrap}
+#folderInfo,#movieStatus{min-height:1.5em;overflow-wrap:anywhere}
+#mapAction{width:7em}
+#saved{height:clamp(110px,32dvh,350px);scrollbar-gutter:stable;overflow:auto;margin:12px 0}
+#saved .row{border-bottom:1px solid var(--edge);margin:0;padding:6px 0}
+#saved button:first-child{display:block;flex:1;min-width:0;text-align:left;height:auto;padding:10px}
+#saved small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:400}
+@media(max-width:850px){header{height:auto;flex-wrap:wrap;padding:14px 0}}
+@media(max-width:600px){
+header{height:auto!important;flex-wrap:wrap;padding:12px 0}header nav{gap:4px;flex-wrap:wrap}header button{padding:0 9px}
+main{padding:0 10px}header{height:64px}.brand{font-size:16px}footer{padding:4px 8px 10px}
+.controls{flex-wrap:wrap;gap:1px}.controls button{width:32px;height:34px}
+#time{order:2;width:100%;text-align:center;margin:6px 0 0}
+select{padding:0 3px}#match{padding:10px 14px}.menu{bottom:92px}
+}
+#themeOpen{color:var(--mint);font-size:14px;text-decoration:none;padding:8px}#themeOpen:hover{text-decoration:underline}

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Replay player · BT Tools</title>
+<link rel="icon" href="../assets/bt.svg">
+<link rel="stylesheet" href="../shared/base.css?v=4">
+<script src="../shared/page.js"></script>
+<link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><a href="../" aria-label="BT Tools main menu"><img src="../assets/bt.svg" width="26" height="26" alt="">BT Tools</a><small>Replay player</small></div>
+<nav><bt-tools></bt-tools><a id="themeOpen" href="../theme-editor/" target="_blank" rel="noopener">Theme editor ↗</a><button id="library">Library</button>
+<button class="secondary" id="open" hidden>Open replay</button>
+<select aria-label="Open current map" id="mapAction" hidden><option value="">Map</option><option value="editor">Edit map</option><option value="analyser">Analyse map</option><option value="download">Download map JSON</option></select>
+<button class="primary" id="export" hidden>Export MP4</button></nav>
+</header>
+<input type="file" id="file" accept=".btnks,.json,.zip" multiple hidden>
+<dialog id="collection" aria-labelledby="libraryTitle">
+<div class="row"><h2 id="libraryTitle">Local library</h2><button id="closeLibrary">Close</button></div>
+<p class="muted" id="folderInfo"></p>
+<div class="row"><button id="folder" class="secondary">Choose folder</button><button id="sync">Save imports</button></div>
+<button class="primary" id="addFiles">Import replays or ZIP</button>
+<input id="filter" type="search" aria-label="Search library" placeholder="Search filenames">
+<div id="saved"></div>
+<a href="../projectile-analyser/">Analyse projectile collisions →</a>
+</dialog>
+<dialog id="movie" aria-labelledby="movieTitle">
+<div class="row"><h2 id="movieTitle">Export MP4</h2><button id="closeMovie">Close</button></div>
+<p class="muted">Recorder view · 1280 × 720 · 30 fps · No audio</p>
+<div id="bounds" class="row">
+<label>Start (seconds)<input id="from" type="number" min="0" step="0.001"></label>
+<label>End (seconds)<input id="until" type="number" min="0" step="0.001"></label>
+</div>
+<progress id="progress" hidden></progress>
+<p id="movieStatus" role="status"></p>
+<video id="preview" controls hidden></video>
+<div class="row" style="margin:0"><button class="secondary" id="render">Create MP4</button>
+<a class="primary" id="download" hidden>Download MP4</a><button id="saveMovie" hidden>Save to Exports</button></div>
+</dialog>
+<section id="empty">
+<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><rect x="5" y="10" width="54" height="44" rx="10"/><path d="M26 23v18l15-9z" fill="currentColor" stroke-linejoin="round"/></svg>
+<h1>Watch a replay</h1>
+<p class="muted">Drop replay files or a ZIP here, or choose from your device.</p>
+<button class="primary" id="choose">Open replay</button>
+<small>Accepts .btnks and decoded JSON. Choose a folder in Library to save imports.</small>
+</section>
+<section id="player" hidden aria-label="Replay player">
+<div id="match" class="row"><strong id="mapName"></strong><small id="pov"></small><div class="score"><span aria-label="Blue" id="blue"></span>–<span aria-label="Red" id="red"></span></div></div>
+<div id="stage"><canvas id="field" tabindex="-1" aria-label="Replay map"></canvas><div id="feed"></div></div>
+<footer>
+<div id="track"><div id="markers"></div><input type="range" aria-label="Replay time" id="scrub" min="0" max="0" step="1" value="0"></div>
+<nav class="controls" aria-label="Playback">
+<button class="primary" id="play" title="Play (Space)"></button>
+<button id="back" title="Back 5 seconds (←)"></button>
+<button id="forward" title="Forward 5 seconds (→)"></button>
+<output id="time"></output><div class="spacer"></div>
+<select id="speed" aria-label="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="4">4×</option></select>
+<button id="list" title="Eliminations" aria-controls="events" aria-expanded="false"></button>
+<button id="options" title="Display and shortcuts" aria-controls="settings" aria-expanded="false"></button>
+<button id="full" title="Fullscreen (F)"></button>
+</nav>
+<section class="menu" id="events" hidden><strong>Eliminations</strong><div id="kills"></div></section>
+<section class="menu" id="settings" hidden>
+<strong>Display</strong>
+<label>Player names<input id="names" type="checkbox" checked></label>
+<label>Elimination feed<input id="showFeed" type="checkbox" checked></label>
+<label>Shot trails<input id="trails" type="checkbox" checked></label>
+<label>Projectile radius outlines<input id="hitboxes" type="checkbox"></label>
+<label>Packet paths<input id="debug" type="checkbox"></label>
+<details><summary>Keyboard shortcuts</summary><small>Space or K　 Play / pause<br>← / →　 Skip 5 seconds<br>, / .　 Previous / next snapshot<br>0–9　 Jump to 0–90%<br>F　 Fullscreen<br>H　 Show / hide fullscreen UI</small></details>
+<details><summary>Packet inspector</summary>
+<button id="previous">Previous path packet</button><button id="next">Next path packet</button><button id="death">Next death</button>
+<pre id="detail"></pre></details>
+<small>Shot positions use recorded paths and weapon speeds. Throw timing and turret angles are estimated.</small>
+</section>
+</footer>
+</section>
+<div id="status" role="status"></div>
+</main>
+<script src="../shared/storage.js"></script>
+<script src="../shared/tools.js?v=5"></script>
+<script src="archive.js"></script>
+<script src="mp4.js"></script>
+<script src="../shared/projectiles.js?v=8"></script>
+<script src="../shared/theme.js?v=8"></script>
+<script src="decode.js?v=6"></script>
+<script src="viewer.js?v=7"></script>
+</body>
+</html>
