@@ -62,7 +62,7 @@ function projectileGeometry(grid,radius){
     point[1-axis]=min+(max-min)*fraction;
     return point;
   }
-  return {clear,ray,plane,edgePoint};
+  return {clear,ray,plane,edgePoint,distance};
 }
 
 // The bundled overview tables describe point rays. Recompute only when

@@ -239,9 +239,10 @@ test('attack range includes the predicted intercept and accepts the exact bounda
 
 test('range includes both legs of a bank and limits the outer lanes of a fan',()=>{
   for(const maxAttackDistance of [4.5,5]){
-    const s=Arena.create({followDistance:4,cycle:[[0]],maxAttackDistance});
+    // Check the first opportunity, before the bot can walk into a shorter bank.
+    const s=Arena.create({followDistance:4,cycle:[[0]],delays:[0],maxAttackDistance});
     s.player.x=1950;
-    tick(s,60);
+    tick(s,1);
     assert.equal(s.shots.length,Number(maxAttackDistance===5));
   }
   const s=openArena.create({followDistance:1.5,cycle:[Array(5).fill(0)],delays:[0],maxAttackDistance:1.5});
@@ -959,6 +960,8 @@ test('bot routes around walls, holds at five blocks and resumes after the player
   const {x,y}=s.bots[0];
   tick(s,30,{x:1});
   assert.ok(s.bots[0].x>x);
+  // Moving behind cover forces a new angle. Allow time to reach the new lane.
+  tick(s,60);
   assert.ok(Math.abs(distance()-500)<0.01);
   tick(s,160,{y:1});
   assert.notDeepEqual([s.bots[0].x,s.bots[0].y],[x,y]);
@@ -1112,22 +1115,27 @@ test('no shots into prolonged spawn protection',()=>{
   assert.equal(s.shots.length,0);
 });
 
-test('blocked sniper circles, reverses at the boundary and locks only after clearing cover',()=>{
+test('Tower sniper routes to a direct firing position and locks only after clearing cover',()=>{
   const s=Arena.create({cycle:[[7]],followDistance:4});
   Object.assign(s.player,{x:550,y:250});
   Object.assign(s.bots[0],{x:150,y:250});
-  tick(s,60);
-  assert.equal(s.bots[0].lock,null);
-  assert.equal(s.bots[0].orbit,true);
-  tick(s,60);
-  assert.ok(s.bots[0].y<150);
-  for(let i=0;i<360&&!s.bots[0].lock;i++){
+  const bot=s.bots[0];
+  tick(s,1);
+  const goal=bot.navigation.spot;
+  assert.equal(goal.face,-1);
+  assert.ok(goal.source&&goal.target);
+  tick(s,59);
+  assert.equal(bot.lock,null);
+  for(let i=0;i<360&&!bot.lock;i++){
+    const {x,y}=bot;
     tick(s,1);
-    assert.ok(s.bots[0].y>=127);
-    assert.ok(Math.abs(Math.hypot(s.bots[0].x-550,s.bots[0].y-250)-400)<0.01);
+    assert.ok(Math.max(Math.abs(x-bot.x),Math.abs(y-bot.y))<=2.05+1e-7);
+    for(const dx of [-26.999,26.999])for(const dy of [-26.999,26.999])
+      assert.equal(Arena.map[Math.floor((bot.y+dy)/100)][Math.floor((bot.x+dx)/100)],0);
     assert.equal(s.shots.length,0);
   }
-  assert.equal(s.bots[0].turn,-1);
+  assert.ok(Math.hypot(bot.x-goal.x,bot.y-goal.y)<1e-6);
+  assert.ok(Math.abs(Math.hypot(bot.x-550,bot.y-250)-400)<0.01);
   assert.equal(s.bots[0].orbit,false);
   assert.equal(s.bots[0].lock.time,60);
   tick(s,60);

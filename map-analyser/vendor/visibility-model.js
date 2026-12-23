@@ -185,6 +185,8 @@ class VisibilityModel {
   }
 
   async inspectRegion(result,regionId,progress=()=>{},cancelled=()=>false) {
+    if(result.memberships&&(result.layer!=='direct'||result.shotRadius))
+      return Bounce.inspect(this,result,regionId,progress,cancelled);
     const region=result.regions[regionId];if(!region)throw new Error('Select an existing visibility region.');
     const radius=this.radiusLimit(result.radius),cornerMode=result.classification==='corners',angleMode=result.classification==='angle-union'||!!result.memberships,signature=result.signatures[region.signature].join(','),faceIndices=cornerMode||angleMode?[]:result.signatures[region.signature].slice(),faceSet=new Set(faceIndices),scale=result.scale,width=result.width*scale,height=result.height*scale;
     const cache=new Map(),best=new Map(),acceptedPoints=[],budget=20000;let samples=0,budgetReached=false;
@@ -371,7 +373,9 @@ class VisibilityModel {
 
   async analyse(options={}, progress=()=>{}, cancelled=()=>false) {
     if(PositionCover.active(options.classification)){
-      const base=await this.analyse({...options,classification:'edges'},progress,cancelled);
+      const bank=options.layer&&options.layer!=='direct'||options.shotRadius?
+        Bounce.create(this,options.shotRadius,options.radius):null;
+      const base=await this.analyse({...options,bank,classification:'edges'},progress,cancelled);
       return PositionCover.build({...base,grid:this.grid},options,progress,cancelled);
     }
     const radius=this.radiusLimit(options.radius),classification=options.classification??'edges',threshold=classification==='corners'?0:Number(options.threshold ?? 0), minSize=Number(options.minSize ?? .25);
@@ -381,7 +385,7 @@ class VisibilityModel {
     const scale=1/minSize, width=this.width*scale, height=this.height*scale;
     if(width*height>16777216)throw new Error("Resolution exceeds the dense-grid memory limit. Choose a coarser resolution or a smaller map.");
     const pending=this.floor.map(([x,y])=>({x,y,s:1})), leaves=[], cache=new Map(); let area=0,samples=0;
-    const at=p=>{ const key=p.map(v=>v.toFixed(8)).join(','); if(!cache.has(key)){ cache.set(key,this.signature(p,threshold,classification,radius)); samples++; } return cache.get(key); };
+    const at=p=>{ const key=p.map(v=>v.toFixed(8)).join(','); if(!cache.has(key)){ cache.set(key,options.bank?options.bank.signature(p,options.layer||'direct',threshold):this.signature(p,threshold,classification,radius)); samples++; } return cache.get(key); };
     while(pending.length) {
       if(cancelled())throw new Error('Analysis cancelled.');
       const until=performance.now()+12;

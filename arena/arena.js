@@ -1,6 +1,7 @@
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
 const ui=id=>document.getElementById(id);
 const keys=new Set();
+const matrixView=arenaMatrixView(ui,()=>({arena,game,focus:cameraTarget()}),render);
 let arena=Arena,mapName='Tower',recording=null;
 function initialMatch(){
   const saved=BotProfiles.load();
@@ -13,6 +14,28 @@ function initialMatch(){
 }
 let game=initialMatch(),playing=false,started=false,aim=null,fire=false;
 let previous=0,credit=0,clicked=false;
+const timeScales=[.25,.5,1,1.5,2,5,10];
+let timeScale=1,uiHidden=false;
+function nextSpeed(current){
+  return timeScales[(timeScales.indexOf(current)+1)%timeScales.length];
+}
+function cycleSpeed(){
+  if(tasEditor?.active){
+    const speed=ui('tasSpeed');
+    speed.value=String(nextSpeed(Number(speed.value)));
+    return;
+  }
+  timeScale=nextSpeed(timeScale);
+  ui('timeScale').textContent=ui('menuSpeed').textContent=timeScale+'×';
+  ui('timeScale').classList.toggle('accelerated',timeScale!==1);
+}
+ui('timeScale').onclick=()=>{ui('timeScale').blur();cycleSpeed()};
+function hideUI(hidden){
+  uiHidden=hidden;
+  canvas.parentElement.classList.toggle('hideUI',hidden);
+  if(hidden)document.activeElement?.blur();
+  resize();
+}
 let drag=null,tasEditor=null;
 const botWeapons=[7,0,3];
 function counts(row){
@@ -54,6 +77,7 @@ function render(){
   ctx.fillRect(0,0,canvas.width,canvas.height);
   setCamera();
   drawMap(arena.map);
+  matrixView.paint(ctx);
   for(const item of game.pickups){
     if(item.delay||spriteAt('pickup.3',item.x,item.y,44))continue;
     ctx.save();
@@ -112,15 +136,15 @@ function render(){
       paintDeath(tank,Math.round(game.timers.respawn*120)-tank.respawnTicks,fx);
       continue;
     }
-    paintTank(tank,tank,tank!==player);
+    paintTank(tank,tank,!uiHidden&&tank!==player);
     if(tank.shield&&!spriteAt('effect.bubble',tank.x,tank.y,94)){
       ring(tank,47,fx.bubbleOutline,3);
       ctx.fillStyle=fx.bubbleFill;
       ctx.fill();
     }
   }
-  if(tasEditor?.active)tasEditor.guide(ctx);
-  if(drag){
+  if(tasEditor?.active&&!uiHidden)tasEditor.guide(ctx);
+  if(drag&&!uiHidden){
     ring(drag.bot,46,theme.colors.hud.pickup,4);
     if(!drag.valid)ring(drag.point,35,'#ff796e',5);
   }
@@ -250,7 +274,8 @@ function reset(timers=game.timers,next=arena.create(timers)){
 function frame(now){
   if(tasEditor?.active)tasEditor.frame(now);
   else if(playing&&!drag){
-    credit+=Math.min(100,Math.max(0,now-previous))*0.12;
+    // Scale elapsed time only. Physics and recordings stay at 120 ticks per game second.
+    credit+=Math.min(100,Math.max(0,now-previous))*0.12*timeScale;
     previous=now;
     const down=(a,b)=>Number(keys.has(a)||keys.has(b));
     const input={x:down('KeyD','ArrowRight')-down('KeyA','ArrowLeft'),
@@ -327,18 +352,38 @@ function endPointer(e){
 canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=endPointer;
 function openChat(){
   if(!playing||drag)return;
+  if(uiHidden)hideUI(false);
   keys.clear();
   clicked=fire=false;
   ArenaChat.edit(true);
 }
 ui('chatOpen').onclick=openChat;
 window.addEventListener('keydown',e=>{
-  if(tasEditor?.active)return;
-  if(ui('mapPicker').open||ui('timers').open||document.activeElement.localName==='bt-tools')return;
+  if(e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]')||
+     document.activeElement.localName==='bt-tools')return;
   if(ArenaChat.active){
     if(e.code==='Escape'){e.preventDefault();ArenaChat.edit(false)}
     return;
   }
+  if(e.target.matches?.('input[type=number],textarea,[contenteditable=true]'))return;
+  if(e.code==='Escape'&&uiHidden){
+    e.preventDefault();
+    if(!e.repeat){hideUI(false);pause()}
+    return;
+  }
+  if(['KeyH','KeyP','KeyT','KeyM'].includes(e.code)){
+    e.preventDefault();
+    if(e.repeat)return;
+    if(e.code==='KeyH')hideUI(!uiHidden);
+    if(e.code==='KeyT')cycleSpeed();
+    if(e.code==='KeyP'){
+      if(tasEditor?.active)tasEditor.pauseOrResume();
+      else if(started)toggle(!playing);
+    }
+    if(e.code==='KeyM'&&(playing||tasEditor?.active||uiHidden)&&arena.navigation)matrixView.toggle();
+    return;
+  }
+  if(tasEditor?.active)return;
   if(playing&&e.code==='Enter'&&!e.repeat){e.preventDefault();openChat();return}
   if(e.code==='Escape'&&!e.repeat&&started){toggle(!playing);return}
   if(!playing)return;

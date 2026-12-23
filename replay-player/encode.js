@@ -5,6 +5,10 @@ const Btnks=(()=>{
       throw Error(label+' must be an integer from '+min+' to '+max+'.');
     return value;
   }
+  // Older Arena recordings used 1 for every live tank and stored protection separately.
+  function arenaState(tank){
+    return tank.state===0?0:tank.shield?1:2;
+  }
   function packFrame(frame,arena,duration){
     const {timeMs,tanks,paths}=frame;
     if(!Number.isFinite(timeMs)||!Array.isArray(tanks)||!Array.isArray(paths))throw Error('Invalid snapshot.');
@@ -17,7 +21,7 @@ const Btnks=(()=>{
     }
     for(const tank of tanks){
       const id=integer(tank.id,63,'Tank ID'),state=integer(tank.state,3,'Tank state');
-      data.push(id*4+state);
+      data.push(id*4+(arena?arenaState(tank):state));
       position(tank);
       const angle=arena?((Math.round(tank.angleRaw)%180)+180)%180:tank.angleRaw;
       data.push(integer(tank.vxRaw??0,127,'X velocity',-128)+128,
@@ -55,13 +59,19 @@ const Btnks=(()=>{
         const map={roof_spawns:[],red_spawns:[],blue_spawns:[],ffa_spawns:[],
           power_up_spawns:[],control_points:[],blue_flag_spawns:[],red_flag_spawns:[],
           force_field_spawns:[],...data.map};
+        const shields=frames.some(f=>f.tanks.some(t=>t.shield));
         const config={mode:meta.gameMode,matchDarkMode:null,visionOverlay:null,
           weapons:{},mapKeys:[mapKey],match_general_matchTime:duration/60000,
           match_general_voteTime:0,match_general_tankSize:1,match_general_tankSpeed:1,
-          match_general_respawnTime:5,match_general_spawnProtect:4,
+          match_general_respawnTime:5,match_general_spawnProtect:shields?4:0,
           match_general_friendlyFire:false,match_regular_speed:4.25,match_regular_maxBounce:1,
           match_rapid_speed:7.25,match_rapid_maxBounce:1,
           match_sniper_warmup:.5,match_sniper_cooldown:.5,...data.config};
+        // Old exports supplied a four-second default even after unprotected respawns.
+        if(meta.arenaTeamCodes==='native'&&!shields&&config.match_general_spawnProtect===4&&
+          frames.some((f,i)=>f.tanks.some(t=>t.state===0&&
+            frames[i+1]?.tanks.some(next=>next.id===t.id&&next.state===1&&next.shield===false))))
+          config.match_general_spawnProtect=0;
         return {...entry,data:{mapKey,mapNames:[mapKey],matchID:meta.matchID,blue:0,red:0,
           clock:duration,powerups:[],hazards:{},portals:[],blueValid:true,redValid:true,
           stealth:false,...data,map,config}};
@@ -79,8 +89,8 @@ const Btnks=(()=>{
             turnSticker:true,killStreak:score.streak,...info,
             appearance:{arm:0,decal:0,sticker:0,explosion:0,...info.appearance},
             completedGame:{kills:score.kills,deaths:score.deaths,...info.completedGame}}]);
-          objects.push([name,{x:state.x,y:state.y,o:state.state,a:state.angleRaw*2,
-            dX:1,dY:1,vX:0,vY:0,collision:{t:0,b:0,l:0,r:0},...data.tankObjects?.[name]}]);
+          objects.push([name,{x:state.x,y:state.y,a:state.angleRaw*2,
+            dX:1,dY:1,vX:0,vY:0,collision:{t:0,b:0,l:0,r:0},...data.tankObjects?.[name],o:arenaState(state)}]);
         }
         data.tanks=Object.fromEntries(tanks);
         data.tankObjects=Object.fromEntries(objects);

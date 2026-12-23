@@ -1,17 +1,18 @@
 // Labels identify elementary regions. Resolve all memberships before drawing
 // or selecting a position, including in the fullscreen comparison viewer.
 const CoverUI=(()=>{
+  const parts=(r,id)=>id<r.faces.length?[id]:Bounce.parts(id,r.faces.length);
   function features(r,region){
     const n=r.signatures[region.signature].length;
-    return n+' '+(r.classification==='shared-face'?'shared':'witness')+' edge'+(n===1?'':'s');
+    return n+' '+(r.classification==='shared-face'?'shared':'witness')+(r.layer&&r.layer!=='direct'?' route':' edge')+(n===1?'':'s');
   }
   function details(r,region,coord){
-    const ids=r.signatures[region.signature].map(id=>r.faces[id].id);
+    const ids=r.signatures[region.signature].map(id=>parts(r,id).map(i=>r.faces[i].id).join(' → '));
     const description=r.classification==='shared-face'?'Visible throughout':'Witness '+coord(region.representative);
     return description+' · '+(ids.join(', ')||'No qualifying edges');
   }
   function summary(r){
-    return (r.classification==='shared-face'?'Shared exposure':'Common witness')+' · '+r.regions.length+
+    return (r.layer==='reflected'?'One bounce · ':r.layer==='combined'?'Direct and one bounce · ':'')+(r.classification==='shared-face'?'Shared exposure':'Common witness')+' · '+r.regions.length+
       ' positions · Up to '+r.maxDepth+' per point · '+r.overlapArea.toFixed(2)+' tiles² overlap · '+
       r.uncoveredArea.toFixed(2)+' tiles² unclassified. Sampled at up to 1/'+r.scale+' tile resolution.';
   }
@@ -80,10 +81,10 @@ const CoverUI=(()=>{
   function highlight(r,id,X,Y){
     const region=r.regions[id];
     let out='<g pointer-events="none" stroke="#ffcf68" stroke-width="3">';
-    for(const index of r.signatures[region.signature]){
+    for(const token of r.signatures[region.signature])for(const index of parts(r,token)){
       const face=r.faces[index];
       const point=v=>face.axis?[X(v),Y(face.c)]:[X(face.c),Y(v)];
-      out+='<path d="M'+point(face.lo).join(' ')+'L'+point(face.hi).join(' ')+'"/>';
+      out+='<path stroke="'+(token>=r.faces.length&&index===token%r.faces.length?'#79e6ff':'#ffcf68')+'" d="M'+point(face.lo).join(' ')+'L'+point(face.hi).join(' ')+'"/>';
     }
     if(r.classification==='witness'){
       const [x,y]=region.representative;

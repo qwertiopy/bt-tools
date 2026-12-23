@@ -66,7 +66,7 @@ module.exports=function adaptPositions(page){
  if(visibilityResult?.memberships&&selectedRegion!==null&&!compareMode()&&get('visibility-overlay').checked)
    out+=CoverUI.highlight(visibilityResult,selectedRegion,X,Y);`);
   patch("?(visibilityResult?.structuralMerge?",`?(visibilityResult?.memberships?
-    (selectedRegion===null?'Select a point to inspect its positions.':'Gold marks the defining edges. '+CoverUI.details(visibilityResult,visibilityResult.regions[selectedRegion],coord)):
+    (selectedRegion===null?'Select a point to inspect its positions.':(visibilityResult.layer==='direct'?'Gold marks the defining edges. ':'Gold marks direct or reflecting faces. Cyan marks destinations. ')+CoverUI.details(visibilityResult,visibilityResult.regions[selectedRegion],coord)):
     visibilityResult?.structuralMerge?`);
   patch('<label class="form-label" id="ta-region-select-label">',`<label hidden id="ta-pick-control" class="form-label"><input type="checkbox" id="ta-pick-whole"> Select whole regions</label>
 <label class="form-label" id="ta-region-select-label">`);
@@ -102,5 +102,62 @@ let selectedRegion=null,`);
   patch('selectedRegion===rect.region?1:.2','selectedRegion===rect.region?1:.05');
   patch('compareIndex>=0?1:.18','compareIndex>=0?1:.05');
   patch('compareMode()&&compareViews?0:alpha*.9','compareMode()&&compareViews?0:alpha*((compareMode()?compareIds.length:selectedRegion!==null) ? .07 : .9)');
+  patch('<option value="pair">Position pair</option>','<option value="pair">Position pair</option><option value="bounce">Bounce isovist</option>');
+  patch('<div id="ta-block-controls"',`<div hidden id="ta-bounce-controls">
+<label class="form-label">Show<select class="form-select" id="ta-bounce-layer"><option value="combined">Direct and reflected</option><option value="direct">Direct only</option><option value="reflected">One bounce only</option></select></label>
+<label class="form-label">Max attack distance (tiles)<input class="form-select" type="number" min="0" step="any" placeholder="Unlimited" id="ta-bounce-range"></label>
+<p class="text-small">Click to place the shooter. Hover over a target for routes and distances below the map. Projectile sets the radius for a single reflection.</p>
+<details><summary>Firing angles by wall</summary><div id="ta-bounce-windows"></div></details></div>
+<div id="ta-block-controls"`);
+  patch('const pairMode=',`projectileOptions(get('visibility-shot'),true);
+get('visibility-shot').value='point';
+const inspector=bounceInspector(get,svg,mode,mapPoint,draw,coord);
+const pairMode=`);
+  patch("b.parentElement.style.display=pairMode()?'':'none';","b.parentElement.style.display=pairMode()?'':'none';\ninspector.paint(data,A,X,Y,s);");
+  patch('if(suppressRegionClick){suppressRegionClick=false;return;}','if(suppressRegionClick){suppressRegionClick=false;return;}if(inspector.enabled()){inspector.select(mapPoint(e));return;}');
+  patch("mode.onchange=()=>{if(combined)", "mode.onchange=()=>{if(inspector.enabled()){clearRegionSelection();get('visibility-overlay').checked=false;}if(combined)");
+  patch("'compare','reach','gain'].includes(v.mode)","'compare','reach','gain','bounce'].includes(v.mode)");
+  patch('<label class="form-label" hidden id="ta-frame-control">',`<label class="form-label" hidden id="ta-layer-control">Exposure<select id="ta-visibility-layer" class="form-select"><option value="direct">Direct</option><option value="reflected">One bounce</option><option value="combined">Direct and one bounce</option></select></label>
+<label class="form-label" hidden id="ta-radius-control">Projectile radius<select id="ta-visibility-shot" class="form-select"></select></label>
+<label class="form-label" hidden id="ta-frame-control">`);
+  patch("get('frame-control').hidden=guide.hidden=", "get('layer-control').hidden=get('radius-control').hidden=get('frame-control').hidden=guide.hidden=");
+  patch("get('visibility-connect-edges').disabled=",`if(get('visibility-layer').value!=='direct'){
+   guide.textContent=(kind==='shared-face'?'Every point shares a route. ':'One viewpoint covers every route in the position. ')+
+     'A bounce pairs the reflecting face with the next face. Visibility radius limits both legs together. Include all faces for perimeter bounces. Purple marks overlaps.';
+ }
+ get('visibility-connect-edges').disabled=`);
+  patch("function visibilityOptions(){return {",`function visibilityOptions(){
+ const cover=PositionCover.active(get('visibility-classification').value);
+ return {layer:cover?get('visibility-layer').value:'direct',shotRadius:cover?(projectileRadii[get('visibility-shot').value]||0)/100:0,`);
+  patch("!!visibilityResult.memberships&&visibilityResult.frame", "(visibilityResult.layer||'direct')!==visibilityOptions().layer||(visibilityResult.shotRadius||0)!==visibilityOptions().shotRadius||!!visibilityResult.memberships&&visibilityResult.frame");
+  for(const prefix of ["for(const id of [","const settingIds=["])
+    patch(prefix+"'visibility-classification','visibility-frame',",prefix+"'visibility-classification','visibility-frame','visibility-layer','visibility-shot',");
+  patch("const base=await this.analyse({...options,classification:'edges'}",`const bank=options.layer&&options.layer!=='direct'||options.shotRadius?
+        Bounce.create(this,options.shotRadius,options.radius):null;
+      const base=await this.analyse({...options,bank,classification:'edges'}`);
+  patch('this.signature(p,threshold,classification,radius)',"options.bank?options.bank.signature(p,options.layer||'direct',threshold):this.signature(p,threshold,classification,radius)");
+  patch('const region=result.regions[regionId];if(!region)',`if(result.memberships&&(result.layer!=='direct'||result.shotRadius))
+      return Bounce.inspect(this,result,regionId,progress,cancelled);
+    const region=result.regions[regionId];if(!region)`);
+  patch("get('region-edge-details').innerHTML=regionView.edges.map",`if(visibilityResult.memberships&&(visibilityResult.layer!=='direct'||visibilityResult.shotRadius))
+  get('region-summary').textContent='Sampled '+visibilityResult.layer+' coverage · '+regionView.isovist.viewpointCount+
+   (regionView.isovist.viewpointCount===1?' viewpoint':' viewpoints')+' · '+regionView.edges.length+(regionView.edges.length===1?' route':' routes');
+ get('region-edge-details').innerHTML=regionView.edges.map`);
+  patch("visibilityClassification:get('visibility-classification').value,",`visibilityLayer:get('visibility-layer').value,visibilityShot:get('visibility-shot').value,
+ visibilityFrame:get('visibility-frame').value,visibilityClassification:get('visibility-classification').value,`);
+  patch("if(v.visibilityRadius===null)",`for(const [id,value] of [['layer',v.visibilityLayer],['shot',v.visibilityShot],['frame',v.visibilityFrame]]){
+    const select=get('visibility-'+id);
+    if([...select.options].some(o=>o.value===value))select.value=value;
+  }
+  if(v.visibilityRadius===null)`);
+  patch('<option value="witness">','<option value="witness" selected>');
+  patch('<option value="0.25" selected>','<option value="0.25">');
+  patch('<option value="0.125">','<option value="0.125" selected>');
+  patch('let combined=null;', 'let matrix,combined=null;');
+  patch('function refreshRegionOptions(){','function refreshRegionOptions(){matrix?.reset(visibilityResult);');
+  patch('function compareSummary(){','function compareSummary(){matrix?.pair(compareIds);');
+  patch('function visibilityParametersChanged(){','function visibilityParametersChanged(){matrix?.changed();');
+  patch('accept=".txt,.json,.tilemap,.map,','accept=".btmatrix,.txt,.json,.tilemap,.map,');
+  patch("if(!file)return;try{if(file.size>8*1024*1024)", "if(!file)return;try{if(matrix&&/\\.btmatrix$/i.test(file.name)){await loadMatrix(file);return}if(file.size>8*1024*1024)");
   return page;
 };

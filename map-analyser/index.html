@@ -23,13 +23,14 @@
 </header>
 <div id="notice" role="status" hidden></div>
 <dialog aria-label="Maps"><form method="dialog"><strong>Maps</strong><button>Close</button></form>
-<p>Open a BlockTanks map file or download a copy of the current map.</p>
-<input type="file" id="mapFile" accept=".json,.tilemap,.map" hidden>
+<p>Import a map or a .btmatrix file with saved positions and compatibility rows.</p>
+<input type="file" id="mapFile" accept=".json,.tilemap,.map,.btmatrix" hidden>
 <div class="exchange">
 <button id="importMap">Import map</button>
 <select id="mapFormat" aria-label="Map export format">
 <option value="binary">Editor file (.tilemap)</option>
 <option value="game">Game JSON (.json)</option>
+<option value="matrix">Map + matrix (.btmatrix)</option>
 </select>
 <button id="exportMap">Export</button>
 </div>
@@ -43,11 +44,11 @@
 <button id="storeMap">Save to map library</button>
 <strong>Workspace maps</strong>
 <p id="message"></p><section></section></dialog>
-<iframe title="Map analyser" src="vendor/explorer.html?v=7" allowfullscreen></iframe>
+<iframe title="Map analyser" src="vendor/explorer.html?v=8" allowfullscreen></iframe>
 <script src="../shared/storage.js"></script>
 <script src="../shared/tools.js?v=5"></script>
 <script src="../shared/map-text.js"></script>
 <script src="../shared/map-library.js"></script>
-<script src="../shared/maps.js?v=4"></script>
+<script src="../shared/maps.js?v=5"></script>
 </body>
 </html>

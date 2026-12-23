@@ -14,10 +14,13 @@ const PositionCover=(()=>{
   async function build(base,options,progress,cancelled){
     const shared=options.classification==='shared-face';
     const ignore=options.frame!=='include'?frameFaces(base):base.faces.map(()=>false);
-    const atoms=base.regions,signatures=base.signatures.map(ids=>ids.filter(id=>!ignore[id]));
+    const layer=options.layer||'direct',shotRadius=options.shotRadius||0;
+    const qualifies=id=>id<ignore.length?!ignore[id]:Bounce.parts(id,ignore.length).every(i=>!ignore[i]);
+    const atoms=base.regions,signatures=base.signatures.map(ids=>ids.filter(qualifies));
     const faces=atoms.map(a=>signatures[a.signature]);
     const groups=new Map();
     for(const a of atoms){
+      if(!faces[a.id].length&&(layer!=='direct'||shotRadius))continue;
       const keys=shared?faces[a.id]:[faces[a.id].join(',')];
       for(const key of keys){
         if(!groups.has(key))groups.set(key,[]);
@@ -28,7 +31,7 @@ const PositionCover=(()=>{
     let done=0,until=performance.now()+12;
     for(const [key,seeds] of groups){
       const seen=new Set(),allowed=new Set(faces[seeds[0]]);
-      const accepts=shared?id=>faces[id].includes(key):id=>faces[id].every(f=>allowed.has(f));
+      const accepts=shared?id=>faces[id].includes(key):id=>(layer==='direct'&&!shotRadius||faces[id].length)&&faces[id].every(f=>allowed.has(f));
       // Starting at an actual witness prevents a disconnected subset from
       // borrowing an exposure that only occurs in a different room.
       for(const seed of seeds){
@@ -101,7 +104,7 @@ const PositionCover=(()=>{
       const a=at(x,y),b=x1===x2?at(x-1,y):at(x,y-1);
       return a<0||b<0||zoneByAtom[a]!==zoneByAtom[b];
     });
-    return {...base,classification:options.classification,frame:options.frame||'exclude',
+    return {...base,layer,shotRadius,classification:options.classification,frame:options.frame||'exclude',
       regions,signatures:keys,memberships,boundaries,overlapArea,uncoveredArea,maxDepth,zones,zoneByAtom,
       atomSignatures:atoms.map(a=>base.signatures[a.signature].join(','))};
   }

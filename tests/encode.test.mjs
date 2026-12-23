@@ -71,6 +71,22 @@ test('legacy Arena exports initialize both teams before the first death and re-e
   assert.deepEqual(Btnks.pack({...meta,frames}),packed);
 });
 
+test('Arena repairs legacy protection flags in roster and native packets',()=>{
+  const replay={arenaVersion:1,arenaTeamCodes:'native',eventBuffer:[
+    {event:'welcome',timeOffset:0,data:{config:{match_general_spawnProtect:4}}},
+    {event:'tank info',timeOffset:0,data:{idPool:{You:1},tanks:{You:{team:'b'}},tankObjects:{You:{o:1}}}}
+  ],frames:[1,0,1,1].map((state,i)=>({timeMs:i*33,paths:[],
+    tanks:[{id:1,x:50,y:50,angleRaw:0,state,shield:false}]}))};
+  for(const shield of [false,true]){
+    replay.frames[2].tanks[0].shield=shield;
+    const {binaryBuffer,eventBuffer}=Btnks.pack(replay);
+    assert.equal(eventBuffer[0].data.config.match_general_spawnProtect,shield?4:0);
+    assert.equal(eventBuffer[1].data.tankObjects.You.o,2);
+    assert.deepEqual(binaryBuffer.map(({data,timeOffset},i)=>decodeFrame({data,timeOffset},i).tanks[0].state),
+      [2,0,shield?1:2,2]);
+  }
+});
+
 test('TAS export records the entire run, including partial shots, without moving the editor',async()=>{
   const tas=createTAS(Arena,{});
   tas.edit({x:1,y:0,aimAngle:-.45,fire:true},601);

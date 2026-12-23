@@ -3,11 +3,16 @@
 <a id="ta-editor-open" href="../../map-editor/" target="_top">Full editor</a> <button type="button" id="ta-map-export">Export map</button> <select id="ta-export-format" aria-label="Map export format"><option value="same">Original format JSON</option><option value="tilemap">Native layered JSON</option><option value="game">BlockTanks game JSON</option><option value="binary">Native editor file</option></select>
 
 <div class="viz-controls">
-<label class="form-label">View<select class="form-select" id="ta-mode"><option value="pair">Position pair</option><option value="block">Block pair</option><option value="edge">Edge trajectories</option><option value="visibility">Visibility regions</option><option value="compare">Position compare</option><option value="reach">Reach from A</option><option value="gain">Ricochet gain across map</option></select></label>
+<label class="form-label">View<select class="form-select" id="ta-mode"><option value="pair">Position pair</option><option value="bounce">Bounce isovist</option><option value="block">Block pair</option><option value="edge">Edge trajectories</option><option value="visibility">Visibility regions</option><option value="compare">Position compare</option><option value="reach">Reach from A</option><option value="gain">Ricochet gain across map</option></select></label>
 <label class="form-label">Example<select class="form-select" id="ta-example"></select></label>
 <label class="form-label"><span id="ta-label-a">Position A</span><select class="form-select" id="ta-a"></select></label>
 <label class="form-label"><span id="ta-label-b">Position B</span><select class="form-select" id="ta-b"></select></label>
 <label class="form-label shot-model">Projectile<select id="ta-projectile" class="form-select"></select></label></div>
+<div hidden id="ta-bounce-controls">
+<label class="form-label">Show<select class="form-select" id="ta-bounce-layer"><option value="combined">Direct and reflected</option><option value="direct">Direct only</option><option value="reflected">One bounce only</option></select></label>
+<label class="form-label">Max attack distance (tiles)<input class="form-select" type="number" min="0" step="any" placeholder="Unlimited" id="ta-bounce-range"></label>
+<p class="text-small">Click to place the shooter. Hover over a target for routes and distances below the map. Projectile sets the radius for a single reflection.</p>
+<details><summary>Firing angles by wall</summary><div id="ta-bounce-windows"></div></details></div>
 <div id="ta-block-controls" hidden>
 <label class="form-label">Points per edge<select class="form-select" id="ta-density"><option value="2">2 per edge (8 points per block)</option><option value="3">3 per edge (12 points per block)</option><option value="4" selected>4 per edge (16 points per block)</option><option value="6">6 per edge (24 points per block)</option><option value="8">8 per edge (32 points per block)</option><option value="12">12 per edge (48 points per block)</option><option value="16">16 per edge (64 points per block)</option></select></label>
 <div class="text-small">Each block covers one grid tile. Every sample in A is tested against every sample in B for direct and single-bounce paths. Samples are evenly spaced along all four edges, at edge-segment midpoints; corners and the interior are not sampled. Results describe sampled edge-point pairs, not guaranteed coverage of the entire continuous area.</div>
@@ -16,14 +21,16 @@
 <details id="ta-visibility-panel"><summary>Visibility analysis and map import</summary>
 <div class="text-small">One-off direct-visibility analysis. Group connected areas by the same visible wall edges or boundary corners. Corner visibility starts from isolated visible corners, then optionally flood-fills across changes supported by an already-visible connected wall structure. Chaining is intentional. Shared locations where wall tiles touch, either along a side or diagonally, are ignored and cannot create a region boundary on their own. Edge exposure widths are also ignored. Angle union (experimental) joins adjacent square faces only with a visible shared corner and rejects opposing-face combinations. A radius limits classification to nearby features; blank means unlimited. Adaptive subdivision is approximate; narrow changes may be missed at the chosen resolution.</div>
 <div class="viz-controls">
-<label class="form-label">Classify regions by<select class="form-select" id="ta-visibility-classification"><option value="edges">Any new exposed edge</option><option value="corners">Corner visibility</option><option value="angle-union">Angle union (experimental)</option><option value="shared-face">A · Shared exposure</option><option value="witness">B · Common witness</option></select></label>
+<label class="form-label">Classify regions by<select class="form-select" id="ta-visibility-classification"><option value="edges">Any new exposed edge</option><option value="corners">Corner visibility</option><option value="angle-union">Angle union (experimental)</option><option value="shared-face">A · Shared exposure</option><option value="witness" selected>B · Common witness</option></select></label>
+<label class="form-label" hidden id="ta-layer-control">Exposure<select id="ta-visibility-layer" class="form-select"><option value="direct">Direct</option><option value="reflected">One bounce</option><option value="combined">Direct and one bounce</option></select></label>
+<label class="form-label" hidden id="ta-radius-control">Projectile radius<select id="ta-visibility-shot" class="form-select"></select></label>
 <label class="form-label" hidden id="ta-frame-control">Map frame<select class="form-select" id="ta-visibility-frame"><option value="exclude">Ignore perimeter faces</option><option value="include">Include all faces</option></select></label>
 <div class="text-small" hidden id="ta-cover-guide"></div>
 <label class="form-label"><input type="checkbox" id="ta-visibility-chain" checked/> Chain connected wall structures</label>
 <label class="form-label"><input type="checkbox" id="ta-visibility-connect-edges" checked/> Connect straight edges</label>
 <label class="form-label">Minimum edge exposure<select class="form-select" id="ta-visibility-threshold"><option value="0" selected>Any exposed edge</option><option value="1">1°</option><option value="3">3°</option><option value="5">5°</option><option value="10">10°</option><option value="20">20°</option></select></label>
 <label class="form-label">Visibility radius (tiles)<input class="form-select" type="number" id="ta-visibility-radius" min="0" step="any" placeholder="Unlimited" aria-label="Visibility radius in tiles" style="width:130px;box-sizing:border-box" title="Ignore classification features beyond this distance. Leave blank for unlimited."/></label>
-<label class="form-label">Smallest region cell<select class="form-select" id="ta-visibility-resolution"><option value="0.5">½ tile (coarse)</option><option value="0.25" selected>¼ tile</option><option value="0.125">⅛ tile</option><option value="0.0625">1/16 tile</option><option value="0.03125">1/32 tile</option><option value="0.015625">1/64 tile (finest)</option></select></label>
+<label class="form-label">Smallest region cell<select class="form-select" id="ta-visibility-resolution"><option value="0.5">½ tile (coarse)</option><option value="0.25">¼ tile</option><option value="0.125" selected>⅛ tile</option><option value="0.0625">1/16 tile</option><option value="0.03125">1/32 tile</option><option value="0.015625">1/64 tile (finest)</option></select></label>
 <label class="form-label">Region opacity <input type="range" id="ta-visibility-opacity" min="0" max="100" step="1" value="35" aria-label="Visibility region opacity" style="display:block;max-width:100%"/></label>
 </div><button type="button" id="ta-visibility-run">Analyse visibility</button> <button type="button" id="ta-visibility-cancel" hidden>Cancel analysis</button>
 <progress id="ta-visibility-progress" max="1" value="0" hidden aria-label="Visibility analysis progress" style="width:100%"></progress>
@@ -40,7 +47,7 @@
 <div id="ta-visibility-summary" aria-live="polite">Run an analysis to create the overlay. Moving A/B or changing views will reuse the result.</div>
 <details><summary>Load another tile map</summary><div class="text-small">Paste a rectangular grid or upload a .txt / .json / native .tilemap file. Use # for walls, . for floor, R for passable roofs; JSON accepts native BlockTanks game maps, layered editor maps, A Form of Combat level files (including BlockTanks markers), an array of rows, or {"grid":[...]}. Up to 128 × 128 tiles. Outside the grid is solid.</div>
 <textarea id="ta-map-input" aria-label="Tile map grid" rows="6" style="width:100%;box-sizing:border-box;font:13px monospace" placeholder="#####&#10;#...#&#10;#...#&#10;#####"></textarea>
-<label class="form-label">Map file<input type="file" id="ta-map-file" accept=".txt,.json,.tilemap,.map,text/plain,application/json,application/octet-stream" style="display:block;max-width:100%"/></label>
+<label class="form-label">Map file<input type="file" id="ta-map-file" accept=".btmatrix,.txt,.json,.tilemap,.map,text/plain,application/json,application/octet-stream" style="display:block;max-width:100%"/></label>
 <button type="button" id="ta-map-load">Load pasted map</button> <button type="button" id="ta-map-reset">Restore Tetris map</button><div id="ta-map-message" aria-live="polite"></div>
 </details></details>
 <div class="text-small" id="ta-drag-help">Drag A or B to any open-floor position. Arrow keys move a focused marker; Shift moves in smaller steps. Routes update live.</div>
@@ -76,6 +83,11 @@
 <label class="form-label">Displayed route<select class="form-select" id="ta-route"><option value="all">All routes</option></select></label>
 <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Route</th><th>Aim</th><th>Length (tiles)</th><th>Bounce (column, row)</th></tr></thead><tbody id="ta-details"></tbody></table></div>
 </div>
+<script src="../matrix.js"></script>
+<script src="../matrix-file.js"></script>
+<script src="../matrix-ui.js"></script>
+<script src="../bounce.js"></script>
+<script src="../bounce-ui.js"></script>
 <script src="../position-cover.js"></script>
 <script src="../cover-ui.js"></script>
 <script src="../region-view.js"></script>

@@ -40,7 +40,7 @@ function externalize(page,directory,name,transform=code=>({code,dependencies:[]}
   return page.replace(chunks[0][0],()=>scripts);
 }
 function analyserScripts(code){
-  const dependencies=['../position-cover.js','../cover-ui.js','../region-view.js'];
+  const dependencies=['../matrix.js','../matrix-file.js','../matrix-ui.js','../bounce.js','../bounce-ui.js','../position-cover.js','../cover-ui.js','../region-view.js'];
   function extract(pattern,name,replacement=''){
     const match=code.match(pattern);
     if(!match)throw Error('Missing analyser source for '+name);
@@ -56,7 +56,7 @@ function analyserScripts(code){
   const urls=[];
   code=code.replace(workers,(_,handler,url,worker)=>{
     const file=worker.replace(/Worker$/,'-worker.js');
-    output('map-analyser/vendor/'+file,"importScripts('visibility-model.js');importScripts('../position-cover.js');\n"+handler+'\n');
+    output('map-analyser/vendor/'+file,"importScripts('visibility-model.js');importScripts('../position-cover.js');importScripts('../trajectory.js','../bounce.js');\n"+handler+'\n');
     urls.push(url);
     return worker+"=new Worker('"+file+"');";
   });
@@ -180,8 +180,8 @@ for(const name of ['explorer.html','viewer.html']){
   page=edit(page,/<button type="button" id="ta-editor-open">Edit map<\/button>/,
     '<a id="ta-editor-open" href="../../map-editor/" target="_top">Full editor</a>');
   page=edit(page,/<body/,'<link rel="stylesheet" href="../analyser.css?v=2"><body');
-  page=edit(page,/<\/div>\s*<div id="ta-block-controls"/,
-    '<label class="form-label shot-model">Projectile<select id="ta-projectile" class="form-select"></select></label></div>\n<div id="ta-block-controls"');
+  page=edit(page,/<\/div>\s*<div hidden id="ta-bounce-controls"/,
+    '<label class="form-label shot-model">Projectile<select id="ta-projectile" class="form-select"></select></label></div>\n<div hidden id="ta-bounce-controls"');
   if(name==='explorer.html'){
     page=edit(page,/<script>\s*\(\(\)=>\{/,'<script src="../../shared/map-text.js"></script>\n<script src="../layout.js"></script>\n<script>\n(()=>{');
     page=edit(page,/let value=text\.trim\(\),grid;/,'let value=mapText(text),grid;');
@@ -195,7 +195,23 @@ function updateZoomDisplay(){`);
     // Account for the centred stage's margin when zooming tall maps.
     page=edit(page,/\(mapViewport.scrollLeft\+point\[0\]\)\/mapZoom/,
       '(point[0]+mapViewport.getBoundingClientRect().left-mapStage.getBoundingClientRect().left)/mapZoom');
-    page=edit(page,/window\.addEventListener\('resize',updateZoomDisplay\);/,`window.btMap={
+    page=edit(page,/window\.addEventListener\('resize',updateZoomDisplay\);/,`matrix=matrixPanel(get,visibilityStale,()=>exportCurrentMap('tilemap'));
+    async function loadMatrix(file){
+      const {input,r,rows}=await MatrixFile.unpack(file,parseMap);
+      const shot=r.shotRadius?projectileRadii.findIndex(v=>v/100===r.shotRadius):'point';
+      if(shot===-1)throw Error('Unsupported projectile radius.');
+      loadMap(input);
+      for(const [key,value] of Object.entries({classification:r.classification,layer:r.layer,frame:r.frame,
+          resolution:r.minSize,threshold:r.threshold,radius:r.radius??'',shot}))get('visibility-'+key).value=value;
+      get('visibility-connect-edges').checked=r.connectStraightEdges;
+      updateClassificationControls();visibilityResult=r;refreshRegionOptions();
+      get('visibility-overlay').disabled=false;get('visibility-overlay').checked=true;
+      matrix.reset(r,rows);
+      get('map-message').textContent='Loaded '+r.width+' × '+r.height+' map with position matrix.';
+      draw();
+    }
+    window.btMap={
+      loadMatrix,exportMatrix:matrix.exportFile,
       load(value){loadMap(parseMap(JSON.stringify(value)));},
       read:()=>exportCurrentMap('tilemap'),
       readFile:MapEditorModel.readMapFile,
@@ -220,7 +236,7 @@ const result=JSON.stringify(next,null,2)+'\n';
 if(process.argv[2]==='--update'){
   for(const [file,content] of files){
     fs.mkdirSync(path.dirname(file),{recursive:true});
-    fs.writeFileSync(file,content);
+    if(!fs.existsSync(file)||read(file)!==content)fs.writeFileSync(file,content);
   }
   fs.writeFileSync(manifest,result);
   console.log('Imported '+files.size+' files into BT Tools.');

@@ -28,6 +28,7 @@ tasEditor=(()=>{
     ui('tasNext').disabled=tick===timeline.length||!!mode;
   }
   function refresh(){
+    pausedMode='';
     game=timeline.game;
     const end=game.tick===timeline.length;
     draft=timeline.selected();
@@ -47,7 +48,7 @@ tasEditor=(()=>{
     ui('tasRecord').textContent=mode==='record'?'Stop':'Record';
     ui('tasPlay').disabled=!timeline.length||mode==='record';
     ui('tasPlay').textContent=mode==='play'?'Pause':end&&timeline.length?'Replay':'Play';
-    ui('tasSpeed').disabled=mode==='record';
+    ui('timeScale').hidden=active();
     ui('tasHint').textContent=mode==='record'?'Recording at the end · WASD to move · Aim with the mouse · Hold click to fire · Esc to stop':
       mode==='play'?'Playing saved inputs · Esc to pause':
       'Toggle WASD · Click the map to aim · F toggles fire · Space applies input · ← → seek · Record appends live play';
@@ -94,6 +95,7 @@ tasEditor=(()=>{
     practice=null;
     panel.hidden=true;
     main.classList.remove('tasMode');
+    ui('timeScale').hidden=false;
     ui('overlay').hidden=false;
     ui('match').hidden=!started;
     ui('tasOpen').textContent='Resume TAS';
@@ -114,9 +116,17 @@ tasEditor=(()=>{
     budget=0;
     refresh();
   }
+  let pausedMode='';
+  function pauseOrResume(){
+    if(mode){
+      const current=mode;
+      stop();
+      pausedMode=current;
+    }else if(pausedMode==='record'||timeline.length)run(pausedMode||'play');
+  }
   function frame(now){
     if(!mode)return;
-    const speed=append?1:Number(ui('tasSpeed').value);
+    const speed=Number(ui('tasSpeed').value);
     budget+=Math.max(0,Math.min(100,now-last))*.12*speed;
     last=now;
     while(budget>=1){
@@ -232,7 +242,7 @@ tasEditor=(()=>{
   for(const event of ['pointerup','pointercancel','lostpointercapture'])
     canvas.addEventListener(event,()=>{held=false});
   window.addEventListener('keydown',e=>{
-    if(!active()||e.metaKey||e.ctrlKey||e.altKey)return;
+    if(!active()||e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey)return;
     if(e.code==='Escape'){
       e.preventDefault();
       if(mode)stop();else close();
@@ -252,5 +262,5 @@ tasEditor=(()=>{
   });
   window.addEventListener('keyup',e=>down.delete(e.key.toLowerCase()));
   new ResizeObserver(()=>{if(active())resize()}).observe(canvas);
-  return {get active(){return active()},frame,guide,reset,stop};
+  return {get active(){return active()},frame,guide,reset,stop,pauseOrResume};
 })();

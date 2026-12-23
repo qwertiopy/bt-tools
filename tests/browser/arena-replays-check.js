@@ -1,5 +1,5 @@
 async function checkArenaReplay(){
-  const game=Arena.create(),recording=recordArena(game,Arena,'Storage check');
+  const game=Arena.create({protection:0}),recording=recordArena(game,Arena,'Storage check');
   const matches=async()=>(await ArenaReplays.list()).filter(m=>m.id===recording.id);
   recording.start(game.player);
   try{
@@ -21,6 +21,10 @@ async function checkArenaReplay(){
       throw Error('Incomplete .btnks round trip');
     const welcome=reopened.eventBuffer.find(e=>e.event==='welcome').data;
     const roster=reopened.eventBuffer.find(e=>e.event==='tank info').data;
+    if(welcome.config.match_general_spawnProtect!==0||
+       Object.values(roster.tankObjects).some(t=>t.o!==2)||
+       reopened.frames.some(f=>f.tanks.some(t=>t.state===1||t.shield)))
+      throw Error('Unexpected spawn protection');
     if(welcome.config.matchDarkMode!==null||!welcome.mapNames.length||
        Object.keys(roster.idPool).some(name=>!roster.tankObjects[name]||!roster.tanks[name].appearance))
       throw Error('Incomplete client initialization events');

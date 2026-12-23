@@ -1,2 +1,2 @@
-importScripts('visibility-model.js');importScripts('../position-cover.js');
+importScripts('visibility-model.js');importScripts('../position-cover.js');importScripts('../trajectory.js','../bounce.js');
 self.onmessage=async e=>{try{const model=new VisibilityModel(e.data.grid,e.data.result.connectStraightEdges);const value=await model.inspectRegion(e.data.result,e.data.id,p=>self.postMessage({type:'progress',value:p}));self.postMessage({type:'complete',value});}catch(error){self.postMessage({type:'error',value:error.message});}};

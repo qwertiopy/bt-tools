@@ -51,7 +51,7 @@
     current?.focus();
   });
   const inspector=group('aside','inspector',source,
-    group('section','parameters',mode,get('block-controls'),get('edge-controls'),get('route').parentElement,
+    group('section','parameters',mode,get('bounce-controls'),get('block-controls'),get('edge-controls'),get('route').parentElement,
       get('drag-help'),overlay),
     visibility
   );

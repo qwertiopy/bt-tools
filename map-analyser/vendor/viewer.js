@@ -29,6 +29,9 @@ const fmt=n=>Number(n.toFixed(3));
 const coord=p=>`(${fmt(p[0]+.5)}, ${fmt(p[1]+.5)})`;
 let positions={a:null,b:null},drag=null;
 let blocks={a:null,b:null},blockStats=null,blockGeneration=0,blockKey=null,blocksReady=false;
+projectileOptions(get('visibility-shot'),true);
+get('visibility-shot').value='point';
+const inspector=bounceInspector(get,svg,mode,mapPoint,draw,coord);
 const pairMode=()=>mode.value==='pair'||mode.value==='block';
 const percent=(n,d)=>d?`${(100*n/d).toFixed(1)}%`:'0.0%';
 const bounceEdges=[];
@@ -218,7 +221,7 @@ function drawEdgeDetails(){
 }
 function chooseEdge(id){edgePage=0;get('bounce-edge').value=id;draw();save();}
 
-let combined=null;
+let matrix,combined=null;
 get('clear-combined').onclick=clearRegionSelection;
 function selectZone(id){
  clearRegionSelection();
@@ -337,7 +340,7 @@ function selectCompareRegion(id){
  if(compareIds.length===2)compareIds=[];
  compareIds.push(id);draw();
 }
-function compareSummary(){
+function compareSummary(){matrix?.pair(compareIds);
  const active=compareMode();get('position-compare').hidden=!active;
  get('compare-run').disabled=!active||compareBusy||visibilityBusy||compareIds.length!==2;
  get('compare-clear').disabled=!compareIds.length;
@@ -392,7 +395,7 @@ function comparisonOverlay(X,Y){
 let visibilityResult=null,visibilityWorker=null,visibilityGeneration=0,visibilityBusy=false,visibilityError='';
 function stopRegionInspection(){combined?.controller.abort();combined=null;regionGeneration++;if(regionWorker){regionWorker.terminate();regionWorker=null;}regionBusy=false;}
 function clearRegionSelection(){stopRegionInspection();selectedRegion=null;regionView=null;get('visibility-region').value='';get('region-inspection').hidden=true;draw();}
-function refreshRegionOptions(){
+function refreshRegionOptions(){matrix?.reset(visibilityResult);
  resetCompare();stopRegionInspection();stopCacheAll();cacheAllPinned=false;cacheAllError='';selectedRegion=null;regionView=null;regionViewCache.clear();regionMidpoints=buildRegionMidpoints(visibilityResult);const el=get('visibility-region');el.innerHTML='<option value="">Select a region on the map</option>';el.disabled=!visibilityResult;
  if(visibilityResult)for(const r of visibilityResult.regions)el.add(new Option(`Region ${r.id+1} · ${visibilityRegionFeatures(r)} · ${fmt(r.area)} tiles²`,r.id));
  get('region-inspection').hidden=true;
@@ -443,6 +446,9 @@ function regionInspectionSummary(){
  get('region-select-label').hidden=compareMode();compareSummary();updateCacheControls();
  if(shown)get('region-features').textContent=visibilityFeatureDetails(visibilityResult.regions[selectedRegion]);
  if(shown&&regionView&&!regionBusy){get('region-summary').textContent=`Region ${selectedRegion+1} · ${regionView.edges.length} exposed edges · ${regionView.isovist.viewpointCount} isovist viewpoints · ${regionView.samples.toLocaleString()} tested viewpoints. Sampled LOS union; widest angles refined within this region.${regionView.budgetReached?' Sampling budget reached.':''}`;
+ if(visibilityResult.memberships&&(visibilityResult.layer!=='direct'||visibilityResult.shotRadius))
+  get('region-summary').textContent='Sampled '+visibilityResult.layer+' coverage · '+regionView.isovist.viewpointCount+
+   (regionView.isovist.viewpointCount===1?' viewpoint':' viewpoints')+' · '+regionView.edges.length+(regionView.edges.length===1?' route':' routes');
  get('region-edge-details').innerHTML=regionView.edges.map(e=>`<tr><td>${e.face.id}</td><td>${e.angle.toFixed(3)}°</td><td>${coord(e.point)}</td><td>${e.segments.length}</td></tr>`).join('');}
 }
 function stopVisibility(message='Analysis cancelled.'){
@@ -452,12 +458,18 @@ function stopVisibility(message='Analysis cancelled.'){
  if(message){visibilityError=message;get('visibility-summary').textContent=message;}
 }
 function visibilityRadiusInput(){const input=get('visibility-radius');return input.validity.badInput?NaN:input.value.trim()===''?null:input.valueAsNumber;}
-function visibilityOptions(){return {frame:get('visibility-frame').value,connectStraightEdges:get('visibility-classification').value==='corners'||get('visibility-connect-edges').checked,structuralMerge:get('visibility-classification').value==='corners'&&get('visibility-chain').checked,radius:visibilityRadiusInput(),classification:get('visibility-classification').value,threshold:get('visibility-classification').value==='corners'?0:+get('visibility-threshold').value,minSize:+get('visibility-resolution').value};}
+function visibilityOptions(){
+ const cover=PositionCover.active(get('visibility-classification').value);
+ return {layer:cover?get('visibility-layer').value:'direct',shotRadius:cover?(projectileRadii[get('visibility-shot').value]||0)/100:0,frame:get('visibility-frame').value,connectStraightEdges:get('visibility-classification').value==='corners'||get('visibility-connect-edges').checked,structuralMerge:get('visibility-classification').value==='corners'&&get('visibility-chain').checked,radius:visibilityRadiusInput(),classification:get('visibility-classification').value,threshold:get('visibility-classification').value==='corners'?0:+get('visibility-threshold').value,minSize:+get('visibility-resolution').value};}
 function updateClassificationControls(){
  const kind=get('visibility-classification').value;
  const guide=get('cover-guide');
- get('frame-control').hidden=guide.hidden=!PositionCover.active(kind);
+ get('layer-control').hidden=get('radius-control').hidden=get('frame-control').hidden=guide.hidden=!PositionCover.active(kind);
  guide.textContent=(kind==='shared-face'?'Every point in a position sees at least one common face.':'One viewpoint inside each position sees its entire set of exposed faces.')+' Purple means multiple positions. Click to inspect one or combine all views.';
+ if(get('visibility-layer').value!=='direct'){
+   guide.textContent=(kind==='shared-face'?'Every point shares a route. ':'One viewpoint covers every route in the position. ')+
+     'A bounce pairs the reflecting face with the next face. Visibility radius limits both legs together. Include all faces for perimeter bounces. Purple marks overlaps.';
+ }
  get('visibility-connect-edges').disabled=get('visibility-classification').value==='corners';get('visibility-threshold').disabled=get('visibility-classification').value==='corners';get('visibility-chain').disabled=get('visibility-classification').value!=='corners';}
 function visibilityRegionFeatures(region){if(visibilityResult.memberships)return CoverUI.features(visibilityResult,region);
  const signature=visibilityResult.signatures[region.signature];
@@ -468,7 +480,7 @@ function visibilityFeatureDetails(region){if(visibilityResult.memberships)return
  if(result.classification!=='corners')return signature.map(id=>`Edge ${result.faces[id].id}`).join(' · ');
  return (result.structuralMerge?'Corners visible somewhere in this chained region: ':'')+signature.map(token=>{const f=result.features[Number(token.slice(1))];return f.kind==='edge'?`Edge contact ${coord(f.point)} (${f.walls.length} touching walls; ${f.contact})`:`Corner ${coord(f.point)}`;}).join(' · ');
 }
-function visibilityStale(){return visibilityResult&&(!!visibilityResult.memberships&&visibilityResult.frame!==get('visibility-frame').value||(visibilityResult.classification||'edges')!==visibilityOptions().classification||(visibilityResult.connectStraightEdges!==false)!==visibilityOptions().connectStraightEdges||!!visibilityResult.structuralMerge!==visibilityOptions().structuralMerge||visibilityResult.threshold!==visibilityOptions().threshold||visibilityResult.minSize!==visibilityOptions().minSize||(visibilityResult.radius??null)!==visibilityOptions().radius);}
+function visibilityStale(){return visibilityResult&&((visibilityResult.layer||'direct')!==visibilityOptions().layer||(visibilityResult.shotRadius||0)!==visibilityOptions().shotRadius||!!visibilityResult.memberships&&visibilityResult.frame!==get('visibility-frame').value||(visibilityResult.classification||'edges')!==visibilityOptions().classification||(visibilityResult.connectStraightEdges!==false)!==visibilityOptions().connectStraightEdges||!!visibilityResult.structuralMerge!==visibilityOptions().structuralMerge||visibilityResult.threshold!==visibilityOptions().threshold||visibilityResult.minSize!==visibilityOptions().minSize||(visibilityResult.radius??null)!==visibilityOptions().radius);}
 function visibilitySummary(){
  if(visibilityBusy||visibilityError)return;
  if(!visibilityResult)get('visibility-summary').textContent='Run an analysis to create the overlay. Moving A/B or changing views will reuse the result.';
@@ -643,7 +655,8 @@ function snapForOverview(){for(const key of ['a','b']){const p=positions[key];ge
 data.points.forEach((p,i)=>{for(const el of [a,b])el.add(new Option(coord(p),i));});
 data.examples.forEach((key,i)=>{const [u,v]=key.split(',').map(Number);example.add(new Option(`${i+1}: ${coord(data.points[u])} ↔ ${coord(data.points[v])}`,key));});
 function selected(){return paths(endpoint('a'),endpoint('b'));}
-function save(){if(window.openai?.setWidgetState)window.openai.setWidgetState({modelContent:{a:coord(endpoint('a')),b:coord(endpoint('b')),view:mode.value},privateContent:{a:a.value,b:b.value,mode:mode.value,positions,blocks,density:get('density').value,bounceEdge:get('bounce-edge').value,edgePoints:get('edge-points').value,edgeStep:get('edge-step').value,edgeOpacityExponent:+get('edge-opacity').value,visibilityClassification:get('visibility-classification').value,visibilityConnectStraightEdges:get('visibility-connect-edges').checked,visibilityStructuralMerge:get('visibility-chain').checked,visibilityRadius:Number.isFinite(visibilityRadiusInput())&&visibilityRadiusInput()>=0?visibilityRadiusInput():null,mapZoom}}).catch(()=>{});}
+function save(){if(window.openai?.setWidgetState)window.openai.setWidgetState({modelContent:{a:coord(endpoint('a')),b:coord(endpoint('b')),view:mode.value},privateContent:{a:a.value,b:b.value,mode:mode.value,positions,blocks,density:get('density').value,bounceEdge:get('bounce-edge').value,edgePoints:get('edge-points').value,edgeStep:get('edge-step').value,edgeOpacityExponent:+get('edge-opacity').value,visibilityLayer:get('visibility-layer').value,visibilityShot:get('visibility-shot').value,
+ visibilityFrame:get('visibility-frame').value,visibilityClassification:get('visibility-classification').value,visibilityConnectStraightEdges:get('visibility-connect-edges').checked,visibilityStructuralMerge:get('visibility-chain').checked,visibilityRadius:Number.isFinite(visibilityRadiusInput())&&visibilityRadiusInput()>=0?visibilityRadiusInput():null,mapZoom}}).catch(()=>{});}
 function resetRoutes(){if(mode.value==='block'){startBlock();return;}blockGeneration++;blockKey=null;route.disabled=false;if(mode.value==='edge'||mode.value==='visibility'||compareMode()){draw();return;}route.innerHTML='<option value="all">All routes</option>';selected().forEach((p,i)=>route.add(new Option(`${i+1}: ${p.q?'bounce '+p.face:'direct'}`,i)));draw();}
 function draw(){
 shotSelect.parentElement.hidden=mode.value==='visibility'||compareMode();
@@ -717,7 +730,7 @@ get('block-legend').textContent='Teal tile shading: fraction of sampled edge-poi
 get('block-controls').hidden=mode.value!=='block';get('block-results').hidden=mode.value!=='block';
 visibilitySummary();regionInspectionSummary();
 get('status').textContent=compareMode()?'Compare sampled LOS isovists of two selected regions.':mode.value==='visibility'?(visibilityResult?.memberships?
-    (combined?'Combined sampled views. Each position counts once.':selectedRegion===null?'Select a point to inspect its positions.':'Gold marks the defining edges. '+CoverUI.details(visibilityResult,visibilityResult.regions[selectedRegion],coord)):
+    (combined?'Combined sampled views. Each position counts once.':selectedRegion===null?'Select a point to inspect its positions.':(visibilityResult.layer==='direct'?'Gold marks the defining edges. ':'Gold marks direct or reflecting faces. Cyan marks destinations. ')+CoverUI.details(visibilityResult,visibilityResult.regions[selectedRegion],coord)):
     visibilityResult?.structuralMerge?'Chained visibility positions; a region can include different corner sets belonging to connected wall structures.':'Direct visibility regions; colours identify connected exposure signatures. No ricochet paths are used.'):mode.value==='edge'?'Full wall-contact → selected bounce point → next wall-contact paths; one reflection, independent of A and B.':mode.value==='block'?`Block A ${coord(A)} ↔ Block B ${coord(B)} · one tile each · ${get('density').value} points per edge`:mode.value==='gain'?`Additional targets opened by one bounce: 0–${stats.maxGain} per position`:
 mode.value==='reach'?`A ${coord(A)}: ${stats.degree[i][0]} direct targets + ${stats.degree[i][1]} bounce-only targets. Solid-fill categories: direct / bounce-only.`:
 `A ${coord(A)} → B ${coord(B)}: ${Math.hypot(A[0]-B[0],A[1]-B[1])<1e-8?'same position':`${pp.filter(p=>!p.q).length} direct + ${pp.filter(p=>p.q).length} bounce routes`}`;
@@ -727,6 +740,7 @@ get('details').closest('.table-responsive').style.display=mode.value==='pair'?''
 example.parentElement.style.display=pairMode()?'':'none';
 a.parentElement.style.display=mode.value==='gain'||mode.value==='edge'||mode.value==='visibility'||compareMode()?'none':'';
 b.parentElement.style.display=pairMode()?'':'none';
+inspector.paint(data,A,X,Y,s);
 }
 const initial=data.examples[0].split(',');a.value=initial[0];b.value=initial[1];
 positions={a:[...data.points[+a.value]],b:[...data.points[+b.value]]};
@@ -738,13 +752,17 @@ function restore(v){
   for(const key of ['a','b'])if(validBlock(v.blocks?.[key]))blocks[key]=[...v.blocks[key]];
   if(validBlock(v.blocks?.a)&&validBlock(v.blocks?.b))blocksReady=true;
   if(['2','3','4','6','8','12','16'].includes(String(v.density)))get('density').value=String(v.density);
-  mode.value=['pair','block','edge','visibility','compare','reach','gain'].includes(v.mode)?v.mode:'pair';
+  mode.value=['pair','block','edge','visibility','compare','reach','gain','bounce'].includes(v.mode)?v.mode:'pair';
   get('bounce-edge').value=v.bounceEdge==='all'||bounceEdges.some(e=>e.id===v.bounceEdge)?v.bounceEdge:'';
   if(['1','2','4','8','12','16'].includes(String(v.edgePoints)))get('edge-points').value=String(v.edgePoints);
   if(['1','2','5','10'].includes(String(v.edgeStep)))get('edge-step').value=String(v.edgeStep);
   if(typeof v.edgeOpacityExponent==='number'&&Number.isFinite(v.edgeOpacityExponent))get('edge-opacity').value=Math.max(-10,Math.min(0,Math.round(v.edgeOpacityExponent)));
   else if(typeof v.edgeOpacity==='number'&&Number.isFinite(v.edgeOpacity))get('edge-opacity').value=Math.max(-10,Math.min(0,Math.round(Math.log10(Math.max(1e-10,v.edgeOpacity/100)))));
   if(typeof v.mapZoom==='number'&&Number.isFinite(v.mapZoom))mapZoom=Math.max(1,Math.min(8,Math.round(v.mapZoom*100)/100));
+  for(const [id,value] of [['layer',v.visibilityLayer],['shot',v.visibilityShot],['frame',v.visibilityFrame]]){
+    const select=get('visibility-'+id);
+    if([...select.options].some(o=>o.value===value))select.value=value;
+  }
   if(v.visibilityRadius===null)get('visibility-radius').value='';else if(typeof v.visibilityRadius==='number'&&Number.isFinite(v.visibilityRadius)&&v.visibilityRadius>=0)get('visibility-radius').value=String(v.visibilityRadius);
   if(typeof v.visibilityConnectStraightEdges==='boolean')get('visibility-connect-edges').checked=v.visibilityConnectStraightEdges;
   if(typeof v.visibilityStructuralMerge==='boolean')get('visibility-chain').checked=v.visibilityStructuralMerge;
@@ -757,7 +775,7 @@ restore(window.openai?.widgetState?.privateContent);
 window.addEventListener('openai:set_globals',e=>{if(!drag)restore(e.detail?.globals?.widgetState?.privateContent);});
 example.onchange=()=>{if(example.value==='custom')return;const indices=example.value.split(',');if(mode.value==='block'){['a','b'].forEach((key,k)=>blocks[key]=data.points[+indices[k]].map(Math.floor));syncBlockSelectors();}else{mode.value='pair';['a','b'].forEach((key,k)=>setPosition(key,data.points[+indices[k]]));}resetRoutes();save();};
 for(const key of ['a','b'])get(key).onchange=()=>{if(get(key).value!=='custom'){if(mode.value==='block')blocks[key]=data.points[+get(key).value].map(Math.floor);else setPosition(key,data.points[+get(key).value]);}else if(mode.value==='block')syncBlockSelectors();resetRoutes();save();};
-mode.onchange=()=>{if(combined)stopRegionInspection();resetCompare();if(compareMode()){clearRegionSelection();if(visibilityResult)get('visibility-overlay').checked=true;}if(mode.value==='visibility'||compareMode())get('visibility-panel').open=true;if(mode.value==='block'){if(!blocksReady){for(const key of ['a','b'])blocks[key]=positions[key].map(Math.floor);blocksReady=true;}syncBlockSelectors();}else if(mode.value!=='pair')snapForOverview();else for(const key of ['a','b'])setPosition(key,positions[key]);resetRoutes();save();};
+mode.onchange=()=>{if(inspector.enabled()){clearRegionSelection();get('visibility-overlay').checked=false;}if(combined)stopRegionInspection();resetCompare();if(compareMode()){clearRegionSelection();if(visibilityResult)get('visibility-overlay').checked=true;}if(mode.value==='visibility'||compareMode())get('visibility-panel').open=true;if(mode.value==='block'){if(!blocksReady){for(const key of ['a','b'])blocks[key]=positions[key].map(Math.floor);blocksReady=true;}syncBlockSelectors();}else if(mode.value!=='pair')snapForOverview();else for(const key of ['a','b'])setPosition(key,positions[key]);resetRoutes();save();};
 get('density').onchange=()=>{resetRoutes();save();};
 route.onchange=draw;
 get('bounce-edge').onchange=()=>chooseEdge(get('bounce-edge').value);
@@ -815,8 +833,8 @@ get('visibility-run').onclick=runVisibility;
 get('visibility-cancel').onclick=()=>stopVisibility();
 get('visibility-overlay').onchange=draw;
 get('visibility-opacity').oninput=draw;
-function visibilityParametersChanged(){updateClassificationControls();if(visibilityBusy)stopVisibility('Parameters changed; run the analysis again.');visibilityError='';visibilitySummary();}
-for(const id of ['visibility-classification','visibility-frame','visibility-chain','visibility-connect-edges','visibility-threshold','visibility-resolution'])get(id).onchange=visibilityParametersChanged;
+function visibilityParametersChanged(){matrix?.changed();updateClassificationControls();if(visibilityBusy)stopVisibility('Parameters changed; run the analysis again.');visibilityError='';visibilitySummary();}
+for(const id of ['visibility-classification','visibility-frame','visibility-layer','visibility-shot','visibility-chain','visibility-connect-edges','visibility-threshold','visibility-resolution'])get(id).onchange=visibilityParametersChanged;
 get('visibility-radius').oninput=visibilityParametersChanged;get('visibility-radius').onchange=()=>{visibilityParametersChanged();if(get('visibility-radius').checkValidity())save();};
 function exportCurrentMap(format='same'){return MapEditorModel.toLevel(authoredMap||mapFromGrid(data.grid),format);}
 get('editor-open').onclick=event=>{
@@ -827,11 +845,11 @@ function downloadMap(level){const url=URL.createObjectURL(new Blob([JSON.stringi
 function downloadBinary(bytes){const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));const link=document.createElement('a');link.href=url;link.download='map.tilemap';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 get('map-export').onclick=()=>{try{const format=get('export-format').value;if(format==='binary')downloadBinary(MapEditorModel.encodeNativeBinary(authoredMap||mapFromGrid(data.grid)));else downloadMap(exportCurrentMap(format));}catch(error){get('map-message').textContent=error.message;}};
 get('map-load').onclick=()=>{try{loadMap(parseMap(get('map-input').value));}catch(error){get('map-message').textContent=error.message;}};
-get('map-file').onchange=async()=>{const file=get('map-file').files[0];if(!file)return;try{if(file.size>8*1024*1024)throw new Error('Choose a map file smaller than 8 MB.');const bytes=new Uint8Array(await file.arrayBuffer());if(bytes[0]===230){const level=await MapEditorModel.readMapFile(file),map=MapEditorModel.fromLevel(level);loadMap({grid:editorGrid(map),map});get('map-input').value='';}else{const text=new TextDecoder().decode(bytes);const grid=parseMap(text);get('map-input').value=text;loadMap(grid);}}catch(error){get('map-message').textContent=error.message;}};
+get('map-file').onchange=async()=>{const file=get('map-file').files[0];if(!file)return;try{if(matrix&&/\.btmatrix$/i.test(file.name)){await loadMatrix(file);return}if(file.size>8*1024*1024)throw new Error('Choose a map file smaller than 8 MB.');const bytes=new Uint8Array(await file.arrayBuffer());if(bytes[0]===230){const level=await MapEditorModel.readMapFile(file),map=MapEditorModel.fromLevel(level);loadMap({grid:editorGrid(map),map});get('map-input').value='';}else{const text=new TextDecoder().decode(bytes);const grid=parseMap(text);get('map-input').value=text;loadMap(grid);}}catch(error){get('map-message').textContent=error.message;}};
 get('map-reset').onclick=()=>loadMap(bundledData.grid,true);
 svg.addEventListener('click',e=>{const hit=e.target.closest('[data-bounce-edge]');if(hit&&mode.value==='edge')chooseEdge(hit.dataset.bounceEdge);});
 svg.addEventListener('click',e=>{
- if(suppressRegionClick){suppressRegionClick=false;return;}
+ if(suppressRegionClick){suppressRegionClick=false;return;}if(inspector.enabled()){inspector.select(mapPoint(e));return;}
  if(!visibilityResult||!get('visibility-overlay').checked||e.target.closest('[data-marker],[data-bounce-edge]'))return;
  const p=mapPoint(e),r=visibilityResult,w=r.width*r.scale;
  if(p[0]<0||p[1]<0||p[0]>=r.width||p[1]>=r.height)return;
@@ -875,7 +893,7 @@ svg.addEventListener('keydown',e=>{
 // Separate viewer uses structured clone, preserving typed visibility labels without storage quotas.
 const viewerPage=document.body.dataset.viewer==='true';
 const viewerWindows=new Map();
-const settingIds=['visibility-classification','visibility-frame','visibility-threshold','visibility-resolution','visibility-radius','visibility-opacity'];
+const settingIds=['visibility-classification','visibility-frame','visibility-layer','visibility-shot','visibility-threshold','visibility-resolution','visibility-radius','visibility-opacity'];
 const launch=document.createElement('button');launch.id='ta-viewer-open';launch.type='button';launch.textContent='Open fullscreen viewer';
 get('visibility-run').after(launch);
 const launchStatus=document.createElement('span');launchStatus.id='ta-viewer-launch-status';launchStatus.setAttribute('role','status');launch.after(launchStatus);

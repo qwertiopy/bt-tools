@@ -7,7 +7,7 @@
 <link rel="icon" href="../assets/bt.svg">
 <link rel="stylesheet" href="../shared/base.css?v=4">
 <script src="../shared/page.js"></script>
-<link rel="stylesheet" href="arena.css?v=5">
+<link rel="stylesheet" href="arena.css?v=7">
 <link rel="stylesheet" href="tas.css">
 <link rel="stylesheet" href="../shared/map-library.css">
 </head>
@@ -18,7 +18,7 @@
     <div class="tasRow">
       <strong>TAS</strong>
       <button id="tasPlay">Play</button>
-      <select id="tasSpeed" aria-label="Playback speed"><option value=".1">0.1×</option><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option></select>
+      <select id="tasSpeed" aria-label="Playback speed"><option value=".1">0.1×</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select>
       <button id="tasRecord" title="Record live inputs from the end">Record</button>
       <output id="tasTime"></output>
       <button id="tasExport">Export .btnks</button>
@@ -53,8 +53,15 @@
   </button>
   <div id="match" hidden>
     <div id="tally" aria-label="Team scores"><strong id="player">Blue <b id="blue">0</b></strong> · <strong id="bot"><b id="red">0</b> Red</strong></div>
+    <button id="timeScale" title="Cycle speed (T)" aria-label="Cycle simulation speed">1×</button>
+    <button id="matrixToggle" hidden aria-pressed="false" title="Show firing positions (M)">Matrix · M</button>
     <select id="camera" hidden aria-label="Spectator camera"></select>
     <button id="returnToTank" hidden>Return to tank</button>
+  </div>
+  <div id="matrixKey" hidden>
+    <strong id="matrixFocus"></strong>
+    <div class="matrixLegend"><span>Direct</span><span>Bounce</span><span>Both</span></div>
+    <small>◇ Firing spot · ◎ Target</small>
   </div>
   <aside id="chat" hidden aria-label="Arena chat">
     <div id="messages" role="log" aria-label="Messages and match events"></div>
@@ -77,6 +84,7 @@
       <button id="chooseMap">Map · Tower</button>
       <button id="play">Start practice</button>
       <div class="controls">
+        <button id="matrixOpen" hidden>Position matrix</button>
         <button id="settings">Settings</button>
         <button id="tasOpen">TAS mode</button>
         <button id="spectate">Spectate</button>
@@ -91,10 +99,34 @@
           <button id="exportReplay">Export .btnks</button>
         </div>
       </div>
-      <footer id="help">WASD to move · Hold click to fire<br>G + drag to move a bot · Enter to chat</footer>
+      <footer>H · Hide UI &nbsp; P · Pause &nbsp; T · Speed <span id="menuSpeed">1×</span><br><span id="help">WASD to move · Hold click to fire<br>G + drag to move a bot · Enter to chat</span></footer>
     </section>
   </div>
 </main>
+<dialog id="matrixDialog" aria-labelledby="matrixTitle">
+  <form method="dialog" class="rowActions"><h2 id="matrixTitle">Tower · Position matrix</h2><button>Close</button></form>
+  <div class="matrixLayout">
+    <div>
+      <div class="matrixAxes">Rows · Shooter <span>Columns · Target</span></div>
+      <canvas id="matrixPlot" width="864" height="864" aria-label="Tower compatibility grid. Select a pair using the number inputs."></canvas>
+    </div>
+    <div class="matrixInfo">
+      <small>Common witness · ⅛ tile · 102 positions</small>
+      <div class="matrixLegend"><span>Direct</span><span>Bounce</span><span>Both</span><span>None</span></div>
+      <p>Hover to preview a pair. Click to keep it selected. Brighter cells indicate higher sampled coverage.</p>
+      <div class="matrixInputs">
+        <label>Shooter <input id="matrixFrom" type="number" min="1" max="102" value="1"></label>
+        <button id="matrixSwap" aria-label="Swap shooter and target">⇄</button>
+        <label>Target <input id="matrixTo" type="number" min="1" max="102" value="2"></label>
+      </div>
+      <canvas id="matrixMap" width="800" height="320" aria-label="Selected shooter and target positions on Tower"></canvas>
+      <div id="matrixPair"></div>
+      <div id="matrixDetails"></div>
+      <p>Point rays · Up to four samples per position. The diagonal has no stored shots. Overlaps appear white on the map.</p>
+      <label><input type="checkbox" id="matrixEnable"> Show live overlay during practice</label>
+    </div>
+  </div>
+</dialog>
 <dialog id="mapPicker" aria-label="Map library">
   <div class="rowActions"><h2>Maps</h2><button id="closeMaps">Close</button></div>
   <map-library></map-library>
@@ -152,13 +184,16 @@
 <script src="../shared/theme.js?v=9"></script>
 <script src="profiles.js?v=5"></script>
 <script src="rapid-fan.js"></script>
-<script src="simulation.js?v=18"></script>
+<script src="tower-matrix.js"></script>
+<script src="firing-positions.js?v=2"></script>
+<script src="simulation.js?v=20"></script>
 <script src="../shared/arena-replays.js?v=2"></script>
-<script src="recorder.js?v=2"></script>
+<script src="recorder.js?v=3"></script>
 <script src="chat.js"></script>
-<script src="../replay-player/encode.js?v=2"></script>
+<script src="../replay-player/encode.js?v=3"></script>
 <script src="tas.js?v=2"></script>
-<script src="arena.js?v=9"></script>
-<script src="tas-ui.js?v=2"></script>
+<script src="matrix-view.js?v=2"></script>
+<script src="arena.js?v=11"></script>
+<script src="tas-ui.js?v=3"></script>
 </body>
 </html>

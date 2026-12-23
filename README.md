@@ -26,7 +26,8 @@ Open the website and select a tool from the dashboard. No BlockTanks account or 
 ## Playing and watching in the Practice Arena
 
 - Open **Settings**, choose **Play on Blue**, **Play on Red** or **Spectate**, and set the number of bots on each team. Pick a profile for each team slot. Use **Edit** beside a slot to change its profile’s traits. Each side can field as many bots as you have profiles, space permitting. Your tank is separate from the bot counts. Select **Apply and restart**.
-- Move with WASD or the arrow keys, aim with the mouse and hold left click to fire. Hold G and left-drag to reposition the nearest bot. Press Escape to pause.
+- Move with WASD or the arrow keys, aim with the mouse and hold left click to fire. Hold G and left-drag to reposition the nearest bot. Press **P** to pause or resume. Press **H** to hide or restore the interface, including the pause menu. Press **Escape** to return to the controls.
+- Press **T** to cycle through 0.25×, 0.5×, 1×, 1.5×, 2×, 5× and 10×. Recordings keep their original game timing.
 - In **Settings**, choose coordination separately for Blue and Red. **Independent** lets each bot pick its own target and timing. **Coordinated** lets teammates focus on a shared target, cover different dodge routes and wait up to 0.2 seconds to line up impacts. **Advanced** also compares wall bounces for crossfire. These settings control bots only.
 - Set **Max attack distance** in blocks to limit how far bots shoot. The predicted target center must be in range. Outer shots in a spread only need to reach the edge of the predicted hitbox. Bank shots count both legs. Leave it blank for unlimited range.
 - Set **Fake ping** to delay your movement, aim and fire by the entered milliseconds. It affects only your tank. Set **Reaction time** under **Shared settings** to delay bot aim and dodging. Leave a custom profile’s reaction time blank to use the shared value or enter 0 for an immediate response.
@@ -75,17 +76,35 @@ Press Enter and type a command. Names can contain spaces and ignore capitalisati
 
 Open **Local library → Maps** and choose **Practice**, or click the map name in the Practice Arena. The arena opens on **Tower** by default. Select **Smog** or a saved map to restart practice there.
 
+Open **Position matrix** on Tower to inspect a shooter row and target column. Hover to preview, click to select, or enter position numbers. Press **M** during play or spectating to see firing positions against the highlighted bot’s target. Mint shows direct fire, amber shows bounces and purple shows both. The dashed line leads to the bot’s planned firing spot.
+
+On Tower, set **Follow distance** for your preferred spacing and **Max attack distance** to limit shot length. Bots can move away from their preferred spacing to find a clear shot. Snipers seek direct angles. Regular and Rapid shots can also use a wall bounce.
+
 - Choose **Import map** to name and save a JSON or `.tilemap` file in this browser. Use **Rename** to change its name later.
 - In the Map Editor or Map Analyser, use **Maps → Save to map library** to name a copy for practice.
 - Maps in a connected workspace’s **Maps** folder also appear in the list. Renaming one changes its label in this browser and leaves the filename unchanged.
 
 ## Exploring visibility
 
-In the Map Analyser, select **Visibility regions**, choose **A · Shared exposure** or **B · Common witness**, then click **Analyse visibility**.
+In the Map Analyser, choose **Bounce isovist**. Click open floor to place the shooter, then hover over a target to see each route, aim angle, total distance and bounce point. Open **Firing angles by wall** for the available angle ranges. Choose a projectile for its radius, or **Point** for a zero-radius ray. Leave **Max attack distance** blank for unlimited range.
+
+For position analysis, select **Visibility regions**, choose **A · Shared exposure** or **B · Common witness**, then click **Analyse visibility**.
+
+Use **Exposure** to switch between direct fire, one bounce, or both. A reflected route lists the reflecting wall first and the destination wall second. Choose **Include all faces** to count perimeter walls. Set **Visibility radius** to limit the total distance to the destination wall, then run the analysis again.
 
 Click an overlap to inspect one position or choose **Whole region**. Enable **Select whole regions** to combine views with one click. The pink outline marks the connected area that belongs to the same set of positions.
 
 Read the colour key to see how many of those positions can see each location. Each position counts once, even when several viewpoints in it can see the same spot. Choose **Open fullscreen viewer** for a larger map.
+
+## Comparing firing positions
+
+In the Map Analyser, select **Visibility regions** and click **Analyse visibility**. The defaults are **B · Common witness** and **⅛ tile**. For Regular or Rapid shots, choose the matching projectile radius before analysing.
+
+Open **Position compatibility**. Enter two position numbers or select them on the map in **Position compare**. Choose **Build selected** to check each selected position against every other position. Enter an optional **Ally** position to estimate crossfire. **Build all** fills the remaining rows.
+
+Read the percentages as estimates from up to four locations per position. **Full coverage** means that every sampled target location is reachable. **Common firing point** means that one sampled shooter location reaches them all. Incoming directions are rounded to 22.5°.
+
+Use **Pause** and **Export map + matrix** to save a partial build or export a finished one. Reopen the `.btmatrix` file through **Maps → Import map**, then choose **Build all** to resume. Regular map exports save the map alone.
 
 ## Saving your work
 

@@ -26,6 +26,13 @@ function load(value,name){
   notice('Opened '+mapName);
 }
 async function importMap(file){
+  if(tool==='analyser'&&/\.btmatrix$/i.test(file.name)){
+    await api.loadMatrix(file);
+    mapName=file.name.replace(/\.btmatrix$/i,'');
+    document.title=mapName+' · BT Tools';
+    notice('Opened '+mapName+' with position matrix');
+    return;
+  }
   if(file.size>8*1024*1024)throw Error('Map exceeds 8 MB.');
   const name=file.name.replace(/\.(json|tilemap|map)$/i,'');
   const value=await api.readFile(file);
@@ -61,8 +68,13 @@ byId('mapFile').onchange=action(async()=>{
   picker.close();
   await importMap(file);
 });
-byId('exportMap').onclick=action(()=>{
+byId('exportMap').onclick=action(async()=>{
   picker.close();
+  if(byId('mapFormat').value==='matrix'){
+    const blob=await api.exportMatrix();
+    BT.download(new File([blob],mapName.replace(/[<>:"/\\|?*]/g,'_')+'.btmatrix',{type:'application/gzip'}));
+    return;
+  }
   const binary=byId('mapFormat').value==='binary';
   const data=binary?api.binary():JSON.stringify(api.game(),null,2);
   const name=mapName.replace(/[<>:"/\\|?*]/g,'_')+(binary?'.tilemap':'.json');
@@ -80,7 +92,7 @@ byId('openMap').onclick=action(async()=>{
   try{
     const maps=await mapsFolder();
     for await(const handle of maps.values()){
-      if(handle.kind!=='file'||!(/\.(json|tilemap|map)$/i.test(handle.name)))continue;
+      if(handle.kind!=='file'||!(/\.(json|tilemap|map)$/i.test(handle.name)||tool==='analyser'&&/\.btmatrix$/i.test(handle.name)))continue;
       const button=document.createElement('button');
       button.textContent=handle.name;
       button.onclick=action(async()=>{picker.close();await openFile(handle)});

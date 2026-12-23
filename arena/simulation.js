@@ -192,6 +192,7 @@ function forMap(level){
     const changed=target!==bot.target||target?.deaths!==bot.targetDeaths;
     if(changed){
       bot.syncUntil=null;
+      bot.navigation=null;
       bot.history=[];
       bot.sighting=null;
       bot.targetDeaths=target?.deaths;
@@ -223,6 +224,7 @@ function forMap(level){
     if(tank===s.player)s.ammo=s.reload=0;
     for(const bot of s.bots){
       if(bot!==tank&&s.tanks.length!==2)continue;
+      bot.navigation=null;
       bot.lock=bot.route=null;
       bot.orbit=false;
       observe(s,bot);
@@ -262,8 +264,7 @@ function forMap(level){
     for(let id=start;id!=null;id=next.get(id))points.push(center(id));
     return {goal,points};
   }
-  function retreat(bot,remaining){
-    const player=bot.target;
+  function retreat(bot,remaining,player){
     bot.route=null;
     const away=Math.atan2(bot.y-player.y,bot.x-player.x);
     // Prefer backing straight up. Probe both sides for a clear escape along cover.
@@ -284,8 +285,7 @@ function forMap(level){
       bot.y+=best.y*best.step;
     }
   }
-  function circle(bot,gap){
-    const player=bot.target;
+  function circle(bot,gap,player){
     const distance=Math.hypot(bot.x-player.x,bot.y-player.y);
     if(!distance)return false;
     const angle=Math.atan2(bot.y-player.y,bot.x-player.x);
@@ -321,14 +321,47 @@ function forMap(level){
     }
     return false;
   }
-  function pursue(bot){
-    const player=bot.target;
-    const gap=Math.hypot(player.x-bot.x,player.y-bot.y)-bot.traits.followDistance*100;
+  const navigation=(typeof module==='undefined'?firingPositions:require('./firing-positions.js'))({
+    map,blocked,halfTank,cell,center,firstWall,radius,makeShot,advanceShot,speeds
+  });
+  function pursue(bot,tick){
     if(bot.lock?.time)return;
+    const player=navigation&&bot.reaction?bot.sighting:bot.target;
+    if(!player)return;
+    const limit=(bot.traits.maxAttackDistance??Infinity)*100+1e-7;
+    const preferred=Math.min(bot.traits.followDistance*100,navigation?limit:Infinity);
+    const gap=Math.hypot(player.x-bot.x,player.y-bot.y)-preferred;
+    if(navigation){
+      const row=bot.traits.cycle[bot.weaponIndex],code=row.includes(7)?7:row[0];
+      let nav=bot.navigation;
+      // Retain a route between observations. A new weapon or enemy can
+      // require a different firing angle even when the tile is unchanged.
+      const moved=nav?Math.hypot(player.x-nav.x,player.y-nav.y):Infinity;
+      if(!nav||nav.code!==code||nav.limit!==limit||nav.preferred!==preferred||
+          moved>35||tick>=nav.review&&(!nav.spot||moved>0)){
+        const prior=nav?.spot;
+        const spot=navigation.choose(bot,player,code,preferred,limit);
+        if(prior&&!spot)bot.orbit=false;
+        nav=bot.navigation={spot,code,preferred,limit,x:player.x,y:player.y,review:tick+24};
+        bot.route=null;
+      }
+      if(nav.spot){
+        const left=Math.hypot(bot.x-nav.spot.x,bot.y-nav.spot.y);
+        if(left>1e-6){
+          bot.orbit=false;
+          return approach(bot,nav.spot,Infinity);
+        }
+        if(!bot.orbit)return;
+        bot.navigation=null;
+      }
+    }
     // Keep pathfinding through distant obstacles instead of circling at spawn.
-    if(bot.orbit&&Math.abs(gap)<=100&&circle(bot,gap))return;
+    if(bot.orbit&&Math.abs(gap)<=100&&circle(bot,gap,player))return;
     if(Math.abs(gap)<=1e-6)return;
-    if(gap<0)return retreat(bot,-gap);
+    if(gap<0)return retreat(bot,-gap,player);
+    approach(bot,player,gap);
+  }
+  function approach(bot,player,gap){
     const goal=cell(player);
     if(bot.route?.goal!==goal)bot.route=route(cell(bot),goal);
     const points=bot.route.points;
@@ -351,6 +384,7 @@ function forMap(level){
     if(!s.bots.includes(bot)||bot.respawnTicks)return false;
     if(!(p.x>=halfTank&&p.x<=width*100-halfTank&&p.y>=halfTank&&p.y<=map.length*100-halfTank)
       ||blocked(p,halfTank))return false;
+    bot.navigation=null;
     bot.x=p.x;
     bot.y=p.y;
     bot.orbit=false;
@@ -1215,7 +1249,7 @@ function forMap(level){
     for(const bot of s.bots){
       if(bot.respawnTicks)continue;
       const start={x:bot.x,y:bot.y};
-      if(!paused&&bot.target)pursue(bot);
+      if(!paused&&bot.target)pursue(bot,s.tick);
       // A charging sniper is committed to its origin and aim until it fires.
       const free=bot.traits.dodge&&!bot.lock?.time;
       if(free&&!bot.reaction)mobile.set(bot,start);
@@ -1328,6 +1362,6 @@ function forMap(level){
     }
     return changed(verb==='/kick'?target.name+' left the match.':target.name+' switched to '+teamName(target.team)+'.');
   }
-  return {map,level,create,step,checkpoint,charge,cooldown,cycle,placeBot,shotLimit,maxBots,teamLimit,forMap,command};
+  return {map,level,navigation,create,step,checkpoint,charge,cooldown,cycle,placeBot,shotLimit,maxBots,teamLimit,forMap,command};
 }
 if(typeof module!=='undefined')module.exports=Arena;

@@ -70,6 +70,19 @@ summary{cursor:pointer;font-weight:600}
 #ta-map-stage{margin:auto}
 #ta-map-legend{padding:12px 18px;margin:0;border-top:1px solid var(--border)}
 .results{margin-top:14px}
+#ta-matrix{margin:14px 0;padding:10px 0;border-block:1px solid var(--border)}
+#ta-matrix summary{color:var(--mint);font-weight:600;cursor:pointer}
+.matrix-pair{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:13px}
+.matrix-pair input{width:100%;min-width:0;padding:8px;margin-top:4px}
+.matrix-actions{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.matrix-actions button{font-size:13px;padding:7px}
+#ta-matrix progress{width:100%;accent-color:var(--mint)}
+#ta-matrix [role=status]{font-size:12px;color:var(--muted)}
+#ta-matrix output{display:block;white-space:pre-line;overflow-wrap:anywhere;font-size:13px;margin-top:12px}
+#ta-bounce-controls:not([hidden]){display:grid;gap:12px;margin-top:12px}
+#ta-bounce-controls p{margin:0}
+#ta-bounce-windows{max-height:220px;overflow:auto;font-size:13px;font-variant-numeric:tabular-nums;line-height:1.9}
+#ta-bounce-controls summary{color:var(--mint);cursor:pointer}
 .results>div,.results>details{padding:12px 18px}
 .results>.table-responsive{padding:0}
 #ta-status{font-weight:600;color:var(--mint);overflow-wrap:anywhere}

@@ -19,7 +19,7 @@ function recordArena(game,arena,mapName,storage=ArenaReplays){
   function snapshot(camera){
     if(lastFrame===ticks)return;
     lastFrame=ticks;
-    const tanks=game.tanks.map(t=>({id:actor(t),state:t.respawnTicks?0:1,...xy(t),
+    const tanks=game.tanks.map(t=>({id:actor(t),state:t.respawnTicks?0:t.shield?1:2,...xy(t),
       angleRaw:round(t.angleRaw),shield:!!t.shield}));
     frames.push({index:index++,timeMs:ms(),tanks,paths:[],cameraId:camera?actor(camera):null});
   }
