@@ -5,7 +5,7 @@ import ArenaReplays from '../shared/arena-replays.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { crc32, deflateRawSync, deflateSync } from 'node:zlib';
+import { crc32, deflateRawSync, deflateSync, inflateSync } from 'node:zlib';
 
 const html = readFileSync(new URL('../replay-player/index.html', import.meta.url), 'utf8');
 const calls=[];
@@ -18,9 +18,9 @@ const element = () => ({ getContext: () => context, addEventListener() {}, setAt
 const viewer = {
   document: { getElementById: id => elements[id] ??= element(), addEventListener() {}, createElement: element, createElementNS: element },
   performance: { now: () => 0 },
-  requestAnimationFrame() {}, DecompressionStream, Response, Blob, File, TextEncoder, TextDecoder, crypto
+  requestAnimationFrame() {}, CompressionStream, DecompressionStream, Response, Blob, File, TextEncoder, TextDecoder, crypto
 };
-for(const file of ['shared/storage.js','replay-player/archive.js','replay-player/decode.js','replay-player/mp4.js','shared/projectiles.js','shared/theme.js'])runInNewContext(readFileSync(new URL('../'+file,import.meta.url),'utf8'),viewer);
+for(const file of ['shared/storage.js','replay-player/archive.js','replay-player/decode.js','replay-player/encode.js','replay-player/mp4.js','shared/projectiles.js','shared/theme.js'])runInNewContext(readFileSync(new URL('../'+file,import.meta.url),'utf8'),viewer);
 runInNewContext(readFileSync(new URL('../replay-player/viewer.js',import.meta.url),'utf8'),viewer);
 
 test('Live Server can inject its reload script outside the player script', () => {
@@ -55,6 +55,23 @@ test('file picker imports compressed snapshots, paths and decoded JSON', async (
       assert.match(elements.status.textContent,/1 unsaved/);
       assert.equal(elements.mapName.textContent, 'Test');
     }
+  }
+});
+
+test('player exports the original snapshot bytes, version, events and unknown records',async()=>{
+  for(const version of ['1.0.2','1.0.3']){
+    const original=JSON.parse(inflateSync(await replay(version).arrayBuffer()));
+    original.aimBuffer=[{angle:90,timeOffset:3}];
+    original.matchID='roundtrip';
+    original.binaryBuffer.reverse();
+    const input=new File([deflateSync(JSON.stringify(original))],'Original.btnks');
+    const data=await viewer.readReplay(input);
+    assert.equal(data.unknownFrames.length,1);
+    viewer.setup(data,'Match.json');
+    const result=await runInNewContext('Btnks.encode',viewer)(data,'Match.json');
+    assert.equal(result.name,'Match.btnks');
+    assert.deepEqual(JSON.parse(inflateSync(await result.arrayBuffer())),original);
+    assert.deepEqual(await viewer.readReplay(result),await viewer.readReplay(input));
   }
 });
 

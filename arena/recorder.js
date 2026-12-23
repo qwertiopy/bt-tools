@@ -74,7 +74,8 @@ function recordArena(game,arena,mapName,storage=ArenaReplays){
     }
     if(ticks%4===0||events.at(-1)?.timeOffset===ms())snapshot(camera);
   }
-  event('welcome',{map:arena.level});
+  event('welcome',{map:arena.level,config:{match_general_spawnProtect:game.timers.protection,
+    match_general_respawnTime:game.timers.respawn}});
   game.onDeath=(victim,killer,code)=>{
     event('death',{username:victim.name,killer:killer.name,userPos:xy(victim),
       weapon:code===7?'Sniper':code===3?'Rapid':'Regular'});

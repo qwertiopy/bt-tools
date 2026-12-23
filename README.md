@@ -8,7 +8,7 @@ A browser-based toolkit for BlockTanks players and map makers.
 
 | Tool | What you can do |
 | --- | --- |
-| Replay Player | Watch `.btnks` recordings, import replay archives and export MP4 clips. |
+| Replay Player | Watch `.btnks` recordings, import replay archives and export `.btnks` files or MP4 clips. |
 | Map Editor | Create, edit, import and export maps. |
 | Map Analyser | Explore visibility regions, positions, projectile paths and ricochet angles. |
 | Theme Editor | Customize colours, sprites and artwork, then apply your theme across supported tools. |
@@ -25,28 +25,46 @@ Open the website and select a tool from the dashboard. No BlockTanks account or 
 
 ## Playing and watching in the Practice Arena
 
-- Open **Settings**, choose **Play on Blue**, **Play on Red** or **Spectate**, and set the number of bots on each team. You can add up to eight bots per side, space permitting. Your tank is separate from the bot counts. Select **Apply and restart**.
+- Open **Settings**, choose **Play on Blue**, **Play on Red** or **Spectate**, and set the number of bots on each team. Pick a profile for each team slot. Use **Edit** beside a slot to change its profile’s traits. Each side can field as many bots as you have profiles, space permitting. Your tank is separate from the bot counts. Select **Apply and restart**.
 - Move with WASD or the arrow keys, aim with the mouse and hold left click to fire. Hold G and left-drag to reposition the nearest bot. Press Escape to pause.
-- Bots react to bullets and to enemy sniper beams from the first frame of warmup. A bot already charging its own sniper holds its position and aim until it fires. Turn off **Dodge incoming shots** to disable evasion.
+- In **Settings**, choose coordination separately for Blue and Red. **Independent** lets each bot pick its own target and timing. **Coordinated** lets teammates focus on a shared target, cover different dodge routes and wait up to 0.2 seconds to line up impacts. **Advanced** also compares wall bounces for crossfire. These settings control bots only.
+- Set **Max attack distance** in blocks to limit how far bots shoot. The predicted target center must be in range. Outer shots in a spread only need to reach the edge of the predicted hitbox. Bank shots count both legs. Leave it blank for unlimited range.
+- Set **Fake ping** to delay your movement, aim and fire by the entered milliseconds. It affects only your tank. Set **Reaction time** under **Shared settings** to delay bot aim and dodging. Leave a custom profile’s reaction time blank to use the shared value or enter 0 for an immediate response.
+- Set **Attack rhythm** to the minimum time between volleys. In **Attack cycle**, leave **Delay (s)** blank to use that rhythm or enter a longer wait. Set it to 0 to group rows into one spread. For a flexible two-shot attack, add two rows with one regular bullet each and set both delays to 0. With two slots free the bot fires both together. With one slot free it fires once and waits until the attack rhythm has elapsed and a slot is free. A single five-shot row waits until all five shots are possible. Sniper rows charge separately from instant shots.
+- Set **Reaction time** to 0 for bots to dodge bullets immediately and react to sniper beams on the first frame of warmup. A bot already charging its own sniper holds its position and aim until it fires. Turn off **Dodge incoming shots** to disable evasion.
 - Choose **Spectate** from the start screen for a bot match. Click a tank or use the camera menu to follow it. Switch tanks with the left and right arrows. Press Space to see the full map.
 - Press Enter to open chat, then Enter to send or Escape to cancel. Messages reach other arena tabs in the same browser profile on this site. Each tab runs its own match.
+
+### Editing a TAS against bots
+
+1. Choose your map and bot settings, join Blue or Red and select **TAS mode**. This opens a separate match. Each frame lasts 1/120 second.
+2. Select **Record** to append live play with WASD and the mouse. Press **Esc** to stop. To enter frames manually, toggle WASD, click the map to aim or enter an angle in degrees, and toggle **Fire** with F. Set **Frames** to repeat the input. Press **Space** to apply it and step forward.
+3. Use the timeline, frame number or left and right arrows to view the moment before a frame. **Apply & step** replaces inputs and keeps later frames. **Insert** shifts them forward. **Delete** removes the selected count. **Undo** reverses the last edit.
+4. Select **Play** to watch from the selected frame or **Replay** to watch from the beginning at the end of the timeline. Use the speed menu for slow motion.
+5. **Back to menu** keeps your timeline until you restart, change maps, apply settings or reload the page. Use **Save inputs** before leaving. To reproduce a run, choose the same map and settings before using **Load inputs**. TAS files contain only editable inputs and do not appear in the replay library.
+
+### Exporting a .btnks replay
+
+- In **Replay Player**, open a decoded replay JSON or an Arena recording from **Library** and select **Export .btnks** to download the entire replay.
+- In **Practice Arena**, pause and select **Export .btnks**. In TAS mode, stop recording or playback first. Export includes the full timeline. Use **Save inputs** to keep an editable TAS file.
+- To convert decoded JSON from the command line, run `node tools/encoder.mjs replay.json -o match.btnks`. Choose a new output name to avoid overwriting an existing file.
 
 ### Saving arena replays
 
 Practice and spectator matches save automatically to **Local library → Replays** in this browser. Each match has one entry, updated every five seconds and when you pause. Resume to keep recording the same match. Restart to begin a new one.
 
-Press Escape and choose **Watch replay** to open the latest save in Replay Player. Choose **Save a copy** to save a replay JSON file to your workspace’s **Replays** folder or download it without a workspace. Chat messages are excluded.
+Press Escape and choose **Watch replay** to open the latest save in Replay Player. Choose **Save JSON** to save a replay JSON file to your workspace’s **Replays** folder or download it without a workspace. Chat messages are excluded.
 
 ### Bot profiles and chat commands
 
-Open **Settings → Bot profiles** and select one of eight bots. Give it a unique name and enable **Custom traits** to set its follow distance, attack rhythm, dodging and attack cycle. Choose **Apply and restart** to save the profiles in this browser. Bots without custom traits use **Shared settings**. Matches with more than eight bots reuse profiles with numbered names.
+Open **Settings → Bot profiles** and select a bot or choose **Add profile** to create more than the eight defaults. Give it a unique name and enable **Custom traits** to set its follow distance, attack rhythm, dodging and attack cycle. Choose **Apply and restart** to save the profiles in this browser. Bots without custom traits use **Shared settings**. You can assign the same profile to several slots. Editing it changes every copy. Use **Remove profile** to delete an extra profile when you apply your settings.
 
 Press Enter and type a command. Names can contain spaces and ignore capitalisation. Commands affect only your current match. Restarting restores your configured teams.
 
 | Command | Action |
 | --- | --- |
 | `/bots` | List active tanks and saved bot names. |
-| `/spawn Nova` | Add Nova to the opposing team, or the smaller team when spectating. |
+| `/spawn Nova` | Add Nova to the opposing team, or the smaller team when spectating. Repeat to spawn `Nova #2`, then use its full name in commands such as `/kick Nova #2`. |
 | `/summon Nova` | Bring Nova to open ground near you, the tank you’re watching or the map centre. |
 | `/switch Nova` | Move Nova to the other team. Use `/switch me` to change your own team. |
 | `/spectate Nova` | Follow Nova while AI controls your tank. Use `/spectate me` to return. |

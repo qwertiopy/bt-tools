@@ -60,7 +60,7 @@ const spriteSlots=[
 ];
 // Draw an assigned sprite in world units, preserving aspect ratio and caller transforms.
 // Return false for missing assets so each procedural component can fall back independently.
-function drawThemeSprite(slot,targetSize,context=ctx,beamWidth){
+function drawThemeSprite(slot,targetSize,context=ctx,beamWidth,tint){
   const sprite=theme.sprites[slot],asset=sprite&&themeAssets.get(sprite.asset);
   if(!asset)return false;
   const [x,y,w,h]=sprite.rect,[ax,ay]=sprite.anchor;
@@ -71,18 +71,42 @@ function drawThemeSprite(slot,targetSize,context=ctx,beamWidth){
     context.rotate(sprite.rotationOffset*Math.PI/180);
     context.scale(sprite.flipX?-scale:scale,sprite.flipY?-scaleY:scaleY);
     context.imageSmoothingEnabled=false;
-    context.drawImage(asset.image,x,y,w,h,-ax*w,-ay*h,w,h);
+    if(tint)context.drawImage(tintedSprite(asset,sprite,tint),-ax*w,-ay*h,w,h);
+    else context.drawImage(asset.image,x,y,w,h,-ax*w,-ay*h,w,h);
   }finally{context.restore()}
   return true;
 }
 
-function spriteAt(slot,x,y,size,rotation=0){
+// Cache the two team versions without changing the source atlas.
+const teamSprites=new WeakMap();
+function tintedSprite(asset,sprite,tint){
+  let cache=teamSprites.get(sprite);
+  if(!cache||cache.asset!==asset){
+    cache={asset,images:new Map()};
+    teamSprites.set(sprite,cache);
+  }
+  if(!cache.images.has(tint)){
+    const [x,y,w,h]=sprite.rect;
+    const canvas=document.createElement('canvas');
+    canvas.width=w;
+    canvas.height=h;
+    const art=canvas.getContext('2d');
+    art.drawImage(asset.image,x,y,w,h,0,0,w,h);
+    art.globalCompositeOperation='source-atop';
+    art.globalAlpha=.82;
+    art.fillStyle=tint;
+    art.fillRect(0,0,w,h);
+    cache.images.set(tint,canvas);
+  }
+  return cache.images.get(tint);
+}
+function spriteAt(slot,x,y,size,rotation=0,tint){
   if(!theme.sprites[slot])return false;
   ctx.save();
   try{
     ctx.translate(x,y);
     ctx.rotate(rotation);
-    return drawThemeSprite(slot,size);
+    return drawThemeSprite(slot,size,ctx,undefined,tint);
   }finally{ctx.restore()}
 }
 function projectileColour(code){
@@ -90,8 +114,8 @@ function projectileColour(code){
   return isThrowable(code)?colors.thrown:code===4?colors.bomb:colors.regular;
 }
 // Built-in artwork fits a unit disc. Positive X is the direction of flight.
-function drawProjectileArt(ctx,code,x,y,angle,radius){
-  const tint=projectileColour(code),ink=theme.colors.tank.outline,light=theme.colors.tank.barrel;
+function drawProjectileArt(ctx,code,x,y,angle,radius,tint=projectileColour(code)){
+  const ink=theme.colors.tank.outline,light=theme.colors.tank.barrel;
   ctx.save();
   ctx.translate(x,y);
   ctx.rotate(angle);
@@ -138,9 +162,10 @@ function drawProjectileArt(ctx,code,x,y,angle,radius){
   }
   ctx.restore();
 }
-function paintProjectile(code,x,y,angle=0,config,outline=false){
+function paintProjectile(code,x,y,angle=0,config,outline=false,team){
+  const tint=team==='b'?theme.colors.tank.blue:team==='r'?theme.colors.tank.red:undefined;
   const diameter=projectileArtSize(code,config),radius=diameter/2;
-  if(!spriteAt('projectile.'+code,x,y,diameter,angle))drawProjectileArt(ctx,code,x,y,angle,radius);
+  if(!spriteAt('projectile.'+code,x,y,diameter,angle,tint))drawProjectileArt(ctx,code,x,y,angle,radius,tint);
   if(outline){
     ctx.save();ctx.strokeStyle='#74e4c2';ctx.lineWidth=1.5;
     ctx.beginPath();ctx.arc(x,y,radius,0,2*Math.PI);ctx.stroke();ctx.restore();

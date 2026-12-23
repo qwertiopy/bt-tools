@@ -2,9 +2,18 @@ const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
 const ui=id=>document.getElementById(id);
 const keys=new Set();
 let arena=Arena,mapName='Tower',recording=null;
-let game=arena.create(BotProfiles.load()),playing=false,started=false,aim=null,fire=false;
+function initialMatch(){
+  const saved=BotProfiles.load();
+  // A lineup saved on a larger map may not fit Tower.
+  try{return arena.create(saved)}
+  catch(error){
+    if(!saved.slots)throw error;
+    return arena.create({...saved,role:'b',blueBots:0,redBots:1});
+  }
+}
+let game=initialMatch(),playing=false,started=false,aim=null,fire=false;
 let previous=0,credit=0,clicked=false;
-let drag=null;
+let drag=null,tasEditor=null;
 const botWeapons=[7,0,3];
 function counts(row){
   return botWeapons.map(code=>row.filter(c=>c===code).length);
@@ -67,7 +76,7 @@ function render(){
     else if(player.shield)status='Protected · '+Math.ceil(player.shield/120)+'s';
     else if(game.ammo)status='Rapid · '+game.ammo;
   }
-  if(game.events.length)ArenaChat.events(game.events);
+  if(!tasEditor?.active&&game.events.length)ArenaChat.events(game.events);
   ui('state').hidden=!status;
   if(ui('state').textContent!==status)ui('state').textContent=status;
   if(ui('blue').textContent!==String(score[0]))ui('blue').textContent=score[0];
@@ -97,7 +106,7 @@ function render(){
     }
     ctx.restore();
   }
-  for(const shot of game.shots)paintProjectile(shot.code,shot.x,shot.y,Math.atan2(shot.dy,shot.dx));
+  for(const shot of game.shots)paintProjectile(shot.code,shot.x,shot.y,Math.atan2(shot.dy,shot.dx),undefined,false,shot.source.team);
   for(const tank of game.tanks){
     if(tank.respawnTicks){
       paintDeath(tank,Math.round(game.timers.respawn*120)-tank.respawnTicks,fx);
@@ -110,6 +119,7 @@ function render(){
       ctx.fill();
     }
   }
+  if(tasEditor?.active)tasEditor.guide(ctx);
   if(drag){
     ring(drag.bot,46,theme.colors.hud.pickup,4);
     if(!drag.valid)ring(drag.point,35,'#ff796e',5);
@@ -137,16 +147,31 @@ function paintDeath(dead,age,fx){
 function reportSave(session,promise){
   ui('replayStatus').textContent='Saving replay…';
   ui('watchReplay').removeAttribute('href');
-  ui('saveReplay').disabled=true;
+  ui('saveReplay').disabled=ui('exportReplay').disabled=true;
   promise.then(()=>{
     if(recording!==session)return;
     ui('replayStatus').textContent='Autosaved to Local library → Replays';
     ui('watchReplay').href='../replay-player/?arena='+session.id;
-    ui('saveReplay').disabled=false;
+    ui('saveReplay').disabled=ui('exportReplay').disabled=false;
   }).catch(error=>{
     if(recording===session)ui('replayStatus').textContent='Replay save failed. '+error.message;
   });
 }
+ui('exportReplay').onclick=async()=>{
+  const session=recording;
+  ui('exportReplay').disabled=true;
+  ui('replayStatus').textContent='Encoding replay…';
+  try{
+    const file=await ArenaReplays.file(session.id);
+    const result=await Btnks.encode(JSON.parse(await file.text()),file.name);
+    BT.download(result);
+    if(session===recording)ui('replayStatus').textContent='Download started · '+result.name;
+  }catch(error){
+    if(session===recording)ui('replayStatus').textContent='Export failed · '+error.message;
+  }finally{
+    if(session===recording)ui('exportReplay').disabled=false;
+  }
+};
 ui('saveReplay').onclick=async()=>{
   const session=recording;
   ui('saveReplay').disabled=true;
@@ -179,6 +204,7 @@ function toggle(run){
   ui('camera').hidden=!!game.player||!run;
   ui('returnToTank').hidden=!run||!game.human||!!game.player;
   ui('spectate').hidden=!game.player||started;
+  ui('tasOpen').hidden=game.timers.role==='spectate';
   ArenaChat.show(run);
   ui('heading').textContent=started?'Paused':'Practice arena';
   ui('play').textContent=started?'Resume':game.player?'Start practice':'Start spectating';
@@ -192,7 +218,7 @@ function updateRoster(focus){
     const n=game.bots.filter(b=>b.team===team).length;
     return n&&n+' '+name+' bot'+(n===1?'':'s');
   };
-  ui('lineup').textContent=[{b:'You on Blue',r:'You on Red',spectate:'Spectator'}[role],
+  ui('lineupSummary').textContent=[{b:'You on Blue',r:'You on Red',spectate:'Spectator'}[role],
     side('b','blue'),side('r','red')].filter(Boolean).join(' · ');
   const camera=ui('camera');
   camera.replaceChildren(new Option('Full map'),...game.bots.map(bot=>
@@ -210,6 +236,7 @@ ArenaChat.command=text=>{
 };
 ui('returnToTank').onclick=()=>ArenaChat.command('/spectate me');
 function reset(timers=game.timers,next=arena.create(timers)){
+  tasEditor?.reset();
   recording=null;
   game=next;
   updateRoster();
@@ -221,7 +248,8 @@ function reset(timers=game.timers,next=arena.create(timers)){
   toggle(false);
 }
 function frame(now){
-  if(playing&&!drag){
+  if(tasEditor?.active)tasEditor.frame(now);
+  else if(playing&&!drag){
     credit+=Math.min(100,Math.max(0,now-previous))*0.12;
     previous=now;
     const down=(a,b)=>Number(keys.has(a)||keys.has(b));
@@ -254,6 +282,7 @@ function dragTo(e){
   render();
 }
 canvas.onpointermove=e=>{
+  if(tasEditor?.active)return;
   if(!drag)aim=e;
   else if(e.pointerId===drag.id)dragTo(e);
 };
@@ -304,6 +333,7 @@ function openChat(){
 }
 ui('chatOpen').onclick=openChat;
 window.addEventListener('keydown',e=>{
+  if(tasEditor?.active)return;
   if(ui('mapPicker').open||ui('timers').open||document.activeElement.localName==='bt-tools')return;
   if(ArenaChat.active){
     if(e.code==='Escape'){e.preventDefault();ArenaChat.edit(false)}
@@ -333,7 +363,7 @@ window.addEventListener('keyup',e=>{
   keys.delete(e.code);
   if(e.code==='KeyG'&&!drag)canvas.style.cursor='';
 });
-function pause(){if(playing)toggle(false)}
+function pause(){if(tasEditor?.active)tasEditor.stop();else if(playing)toggle(false)}
 window.addEventListener('blur',pause);
 window.addEventListener('pagehide',pause);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
@@ -367,7 +397,7 @@ function numberRows(){
   Array.from(rows).forEach((row,i)=>{
     row.firstChild.textContent=i+1;
     row.querySelectorAll('input').forEach((field,j)=>{
-      field.setAttribute('aria-label','Attack '+(i+1)+' '+projectileName(botWeapons[j]));
+      field.setAttribute('aria-label','Attack '+(i+1)+' '+(j===botWeapons.length?'delay in seconds':projectileName(botWeapons[j])));
     });
     const [up,copy,remove]=row.querySelectorAll('button');
     up.disabled=i===0;
@@ -375,7 +405,7 @@ function numberRows(){
     for(const button of [up,copy,remove])button.setAttribute('aria-label',button.title+' · '+(i+1));
   });
 }
-function addAttack(values,after){
+function addAttack(values,after,delay=null){
   const row=document.createElement('div');
   row.className='attack';
   row.append(document.createElement('span'));
@@ -385,6 +415,9 @@ function addAttack(values,after){
     row.append(field);
     return field;
   });
+  const wait=document.createElement('input');
+  Object.assign(wait,{type:'number',min:0,max:60,step:.01,placeholder:'Default',value:delay??''});
+  row.append(wait);
   row.oninput=()=>{
     const total=fields.reduce((sum,field)=>sum+field.valueAsNumber,0);
     fields[0].setCustomValidity(total===0?'Add at least one shot or remove this attack.':
@@ -399,16 +432,16 @@ function addAttack(values,after){
     actions.append(button);
   }
   action('↑','Move attack up',()=>row.previousElementSibling.before(row));
-  action('⧉','Duplicate attack',()=>addAttack(fields.map(field=>field.value),row));
+  action('⧉','Duplicate attack',()=>addAttack(fields.map(field=>field.value),row,wait.value));
   action('×','Remove attack',()=>row.remove());
   row.append(actions);
   if(after)after.after(row);
   else ui('cycle').append(row);
   return row;
 }
-function showCycle(cycle){
+function showCycle(cycle,delays){
   ui('cycle').replaceChildren();
-  for(const row of cycle)addAttack(counts(row));
+  cycle.forEach((row,i)=>addAttack(counts(row),null,delays?.[i]));
   numberRows();
 }
 ui('add').onclick=()=>{
@@ -419,27 +452,39 @@ ui('add').onclick=()=>{
 ui('defaults').onclick=()=>showCycle(arena.cycle);
 let draft,editing;
 function readTraits(){
-  const cycle=Array.from(ui('cycle').children,row=>
-    Array.from(row.querySelectorAll('input'),(field,i)=>Array(field.valueAsNumber).fill(botWeapons[i])).flat());
-  return {cycle,dodge:ui('dodge').checked,followDistance:ui('range').valueAsNumber,
+  const optional=field=>field.value===''?null:field.valueAsNumber;
+  const delays=[];
+  const cycle=Array.from(ui('cycle').children,row=>{
+    const fields=Array.from(row.querySelectorAll('input'));
+    delays.push(optional(fields.pop()));
+    return fields.flatMap((field,i)=>Array(field.valueAsNumber).fill(botWeapons[i]));
+  });
+  return {cycle,delays,reactionTime:optional(ui('reactionTime')),maxAttackDistance:optional(ui('maxAttackDistance')),dodge:ui('dodge').checked,followDistance:ui('range').valueAsNumber,
     attackRhythm:ui('rhythm').valueAsNumber};
 }
 function showTraits(traits){
+  const reaction=ui('reactionTime');
+  reaction.required=editing===-1;
+  reaction.placeholder='Shared ('+(draft.shared.reactionTime??0)+')';
+  reaction.value=traits.reactionTime??(editing===-1?0:'');
   ui('dodge').checked=traits.dodge;
   ui('range').value=traits.followDistance;
   ui('rhythm').value=traits.attackRhythm;
-  showCycle(traits.cycle);
+  ui('maxAttackDistance').value=traits.maxAttackDistance??'';
+  showCycle(traits.cycle,traits.delays);
 }
 function showProfile(index){
   editing=index;
   const profile=draft.profiles[index];
   ui('profile').value=String(index);
+  ui('botName').setCustomValidity('');
+  ui('removeProfile').hidden=index<BotProfiles.defaults().length;
   ui('profileFields').hidden=!profile;
   ui('botName').disabled=!profile;
   ui('botName').value=profile?.name||'';
   ui('customTraits').checked=!!profile?.traits;
   ui('traits').disabled=!!profile&&!profile.traits;
-  ui('profileHint').textContent=profile?'Enable custom traits to override shared settings for this bot.':
+  ui('profileHint').textContent=profile?'Changes apply to every slot using this profile. Enable custom traits to override shared settings.':
     'Shared settings apply to bots without custom traits. Profiles are saved in this browser.';
   showTraits(profile?.traits||draft.shared);
 }
@@ -458,6 +503,7 @@ function captureProfile(){
     }
     draft.profiles=profiles;
     ui('profile').options[editing+1].textContent=(editing+1)+' · '+name;
+    for(const select of ui('lineup').querySelectorAll('select'))select.options[editing].textContent=name;
   }
   return true;
 }
@@ -471,21 +517,81 @@ ui('customTraits').onchange=()=>{
   ui('traits').disabled=!ui('customTraits').checked;
   showTraits(ui('customTraits').checked&&draft.profiles[editing].traits||draft.shared);
 };
+function profileMenu(){
+  ui('profile').replaceChildren(new Option('Shared settings','-1'),
+    ...draft.profiles.map((p,i)=>new Option((i+1)+' · '+p.name,String(i))));
+}
+function renderSlots(){
+  const limit=arena.teamLimit(draft.profiles);
+  const count=id=>{
+    const field=ui(id);
+    field.max=limit;
+    return Math.min(limit,Math.max(0,Math.floor(field.valueAsNumber||0)));
+  };
+  const slots=BotProfiles.lineup({...draft,blueBots:count('blueBots'),redBots:count('redBots')});
+  ui('lineup').replaceChildren();
+  for(const team of ['b','r']){
+    const group=document.createElement('section');
+    slots[team].forEach((index,i)=>{
+      draft.slots[team][i]=index;
+      const title=(team==='b'?'Blue ':'Red ')+(i+1);
+      const row=document.createElement('div'),label=document.createElement('label');
+      const select=document.createElement('select'),edit=document.createElement('button');
+      select.append(...draft.profiles.map((p,j)=>new Option(p.name,String(j))));
+      select.value=String(index);
+      select.onchange=()=>draft.slots[team][i]=Number(select.value);
+      label.append(title,select);
+      edit.type='button';
+      edit.textContent='Edit';
+      edit.setAttribute('aria-label','Edit '+title);
+      edit.onclick=()=>{
+        if(!captureProfile())return;
+        showProfile(Number(select.value));
+        ui('botName').focus();
+      };
+      row.append(label,edit);
+      group.append(row);
+    });
+    ui('lineup').append(group);
+  }
+}
+ui('addProfile').onclick=()=>{
+  if(!captureProfile())return;
+  let n=draft.profiles.length+1;
+  while(draft.profiles.some(p=>BotProfiles.id(p.name)==='bot '+n))n++;
+  draft.profiles.push({name:'Bot '+n,traits:null});
+  profileMenu();
+  renderSlots();
+  showProfile(draft.profiles.length-1);
+  ui('botName').focus();
+  ui('botName').select();
+};
+ui('removeProfile').onclick=()=>{
+  draft.profiles.splice(editing,1);
+  for(const team of ['b','r']){
+    draft.slots[team]=draft.slots[team].map(j=>j===editing?undefined:j>editing?j-1:j);
+  }
+  profileMenu();
+  renderSlots();
+  showProfile(-1);
+};
+ui('blueBots').oninput=ui('redBots').oninput=renderSlots;
 ui('settings').onclick=()=>{
   pause();
   ui('role').value=game.timers.role;
+  ui('blueCoord').value=game.timers.coordination.b;
+  ui('redCoord').value=game.timers.coordination.r;
   for(const id of ['blueBots','redBots']){
-    ui(id).max=arena.maxBots;
     ui(id).value=game.timers[id];
   }
+  draft={shared:game.timers,profiles:structuredClone(game.timers.profiles),slots:structuredClone(game.timers.slots)};
   updateTeams();
-  draft={shared:game.timers,profiles:structuredClone(game.timers.profiles)};
   ui('botName').setCustomValidity('');
-  ui('profile').replaceChildren(new Option('Shared settings','-1'),
-    ...draft.profiles.map((p,i)=>new Option((i+1)+' · '+p.name,String(i))));
+  profileMenu();
   showProfile(-1);
   ui('delay').value=game.timers.respawn;
   ui('shield').value=game.timers.protection;
+  ui('fakePing').value=game.timers.fakePing;
   ui('timers').showModal();
 };
 ui('cancel').onclick=()=>ui('timers').close();
@@ -496,16 +602,19 @@ function updateTeams(){
     field.min=ui('role').value===team?0:1;
     if(field.valueAsNumber<Number(field.min))field.value=field.min;
   }
+  renderSlots();
 }
 ui('role').onchange=updateTeams;
 document.querySelector('#timers form').onsubmit=e=>{
   e.preventDefault();
   if(!captureProfile())return;
   try{
-    const {cycle,dodge,followDistance,attackRhythm}=draft.shared;
-    const options={cycle,dodge,followDistance,attackRhythm,profiles:draft.profiles,role:ui('role').value,
+    const {cycle,dodge,followDistance,attackRhythm,delays,maxAttackDistance,reactionTime}=draft.shared;
+    const options={cycle,dodge,followDistance,attackRhythm,delays,maxAttackDistance,reactionTime,fakePing:ui('fakePing').valueAsNumber,profiles:draft.profiles,role:ui('role').value,
       blueBots:ui('blueBots').valueAsNumber,redBots:ui('redBots').valueAsNumber,
       respawn:ui('delay').valueAsNumber,protection:ui('shield').valueAsNumber};
+    options.coordination={b:ui('blueCoord').value,r:ui('redCoord').value};
+    options.slots=BotProfiles.lineup({...options,slots:draft.slots});
     const next=arena.create(options);
     BotProfiles.save(options);
     reset(options,next);
@@ -533,6 +642,7 @@ if(typeof BroadcastChannel!=='undefined'){
   updates.onmessage=loadArenaTheme;
 }else window.addEventListener('focus',loadArenaTheme);
 BTPage.waitFor(loadArenaTheme());
+reset(game.timers,game);
 try{
   const transfer=BT.receive();
   if(transfer)selectMap(transfer.value,transfer.name);

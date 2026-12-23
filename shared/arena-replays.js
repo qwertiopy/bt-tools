@@ -60,7 +60,7 @@ const ArenaReplays=(()=>{
     for(const {timeMs,path} of [...packets,...meta.active]){
       byTime.get(timeMs).paths.push(path);
     }
-    return {arenaVersion:1,mapName:meta.mapName,replayHost:meta.host,matchLength:meta.duration,
+    return {arenaVersion:1,startTime:meta.started,mapName:meta.mapName,replayHost:meta.host,matchLength:meta.duration,
       frames,eventBuffer,unknownFrames:[]};
   }
   async function file(id){

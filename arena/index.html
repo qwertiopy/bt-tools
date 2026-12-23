@@ -7,12 +7,47 @@
 <link rel="icon" href="../assets/bt.svg">
 <link rel="stylesheet" href="../shared/base.css?v=4">
 <script src="../shared/page.js"></script>
-<link rel="stylesheet" href="arena.css">
+<link rel="stylesheet" href="arena.css?v=5">
+<link rel="stylesheet" href="tas.css">
 <link rel="stylesheet" href="../shared/map-library.css">
 </head>
 <body data-tool="arena">
 <main>
   <canvas aria-label="Practice arena. WASD to move, mouse to aim and shoot, Escape to pause."></canvas>
+  <div id="tas" hidden aria-label="TAS frame editor" role="region">
+    <div class="tasRow">
+      <strong>TAS</strong>
+      <button id="tasPlay">Play</button>
+      <select id="tasSpeed" aria-label="Playback speed"><option value=".1">0.1×</option><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option></select>
+      <button id="tasRecord" title="Record live inputs from the end">Record</button>
+      <output id="tasTime"></output>
+      <button id="tasExport">Export .btnks</button>
+      <button id="tasSave">Save inputs</button>
+      <button id="tasLoad">Load inputs</button>
+      <input type="file" id="tasFile" accept=".json" hidden>
+      <button id="tasExit">Back to menu</button>
+    </div>
+    <div class="tasRow">
+      <button id="tasPrev" aria-label="Previous frame">←</button>
+      <label>Frame <input type="number" id="tasFrame" min="1" value="1"></label>
+      <button id="tasNext" aria-label="Next frame">→</button>
+      <input type="range" min="0" value="0" id="tasSeek" aria-label="Timeline">
+      <output id="tasLength"></output>
+    </div>
+    <fieldset class="tasRow" id="tasEdit">
+      <div id="tasMove" role="group" aria-label="Movement">
+        <button data-key="w" aria-label="Move up">W</button><button data-key="a" aria-label="Move left">A</button><button data-key="s" aria-label="Move down">S</button><button data-key="d" aria-label="Move right">D</button>
+      </div>
+      <label>Aim ° <input type="number" id="tasAngle" step="any" required value="0"></label>
+      <label><input type="checkbox" id="tasFire">Fire</label>
+      <label>Frames <input type="number" id="tasCount" min="1" max="1200" value="1" required></label>
+      <button class="apply" id="tasStep">Add &amp; step</button>
+      <button id="tasInsert">Insert</button>
+      <button id="tasDelete">Delete</button>
+      <button id="tasUndo">Undo</button>
+    </fieldset>
+    <div id="tasHint"></div>
+  </div>
   <button id="pause" hidden aria-label="Pause" title="Pause (Esc)">
     <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="2" width="3" height="12" rx="1"/><rect x="10" y="2" width="3" height="12" rx="1"/></svg>
   </button>
@@ -38,11 +73,12 @@
         <bt-tools></bt-tools>
       </header>
       <h1 id="heading">Practice arena</h1>
-      <div id="lineup">You on Blue · 1 red bot</div>
+      <div id="lineupSummary">You on Blue · 1 red bot</div>
       <button id="chooseMap">Map · Tower</button>
       <button id="play">Start practice</button>
       <div class="controls">
         <button id="settings">Settings</button>
+        <button id="tasOpen">TAS mode</button>
         <button id="spectate">Spectate</button>
         <button id="reset" hidden>Restart</button>
         <a id="theme" href="../theme-editor/" target="_blank" rel="noopener">Theme · Default</a>
@@ -51,7 +87,8 @@
         <div id="replayStatus" role="status"></div>
         <div class="controls">
           <a id="watchReplay" target="_blank" rel="noopener">Watch replay ↗</a>
-          <button id="saveReplay">Save a copy</button>
+          <button id="saveReplay">Save JSON</button>
+          <button id="exportReplay">Export .btnks</button>
         </div>
       </div>
       <footer id="help">WASD to move · Hold click to fire<br>G + drag to move a bot · Enter to chat</footer>
@@ -69,13 +106,19 @@
     <div class="options bot-count">
       <label>Blue bots <input id="blueBots" type="number" required min="0" step="1" value="0"></label>
       <label>Red bots <input id="redBots" type="number" required min="1" step="1" value="1"></label>
+      <label>Blue coordination <select id="blueCoord"><option value="independent">Independent</option><option value="coordinated">Coordinated</option><option value="advanced">Advanced</option></select></label>
+      <label>Red coordination <select id="redCoord"><option value="independent">Independent</option><option value="coordinated">Coordinated</option><option value="advanced">Advanced</option></select></label>
+      <p class="coordHint">Coordinated bots share targets and time their spreads together. Advanced also looks for crossfire off walls.</p>
     </div>
+    <div id="lineup" class="options"></div>
     <p id="teamError" role="alert" hidden></p>
     <div class="options">
     <label>Respawn (seconds) <input id="delay" type="number" required min="0" max="60" step=".1" value="5"></label>
+    <label>Fake ping (ms, you only) <input id="fakePing" type="number" required min="0" max="5000" value="0"></label>
     <label>Protection (seconds) <input id="shield" type="number" required min="0" max="60" step=".1" value="4"></label>
     </div>
-    <div class="rowActions"><h3>Bot profiles</h3><select id="profile" aria-label="Edit bot profile"></select></div>
+    <div class="rowActions"><h3>Bot profiles</h3><button type="button" id="addProfile">Add profile</button></div>
+    <div class="profilePicker"><select id="profile" aria-label="Edit bot profile"></select><button type="button" id="removeProfile" hidden>Remove profile</button></div>
     <p id="profileHint">Shared settings apply to bots without custom traits.</p>
     <div id="profileFields" hidden>
       <label>Name <input id="botName" maxlength="24" autocomplete="off"></label>
@@ -84,13 +127,15 @@
     <fieldset id="traits">
     <div class="options">
     <label>Follow distance (blocks) <input id="range" type="number" required min="1" max="25" step=".1" value="5"></label>
+    <label>Max attack distance (blocks) <input id="maxAttackDistance" type="number" min=".01" step=".01" placeholder="No limit"></label>
+    <label>Reaction time (ms) <input id="reactionTime" type="number" min="0" max="5000" value="0"></label>
     <label>Attack rhythm (seconds) <input id="rhythm" type="number" required min="0.1" max="10" step=".05" value="0.5"></label>
     </div>
     <label class="dodge">Dodge incoming shots <input id="dodge" type="checkbox" checked></label>
     <div class="rowActions"><h3>Attack cycle</h3><button type="button" id="defaults">Reset cycle</button></div>
-    <p>Each bot follows this cycle independently. Each row fires together, up to five shots per bot. The bot waits for enough free slots. Snipers charge the whole row for 0.5 s.</p>
+    <p>Attack rhythm is the minimum time between volleys. Leave Delay blank to use that rhythm, or enter a longer wait. Set it to 0 to join the previous row if enough slots are free. A five-shot row waits for five valid shots. Sniper rows charge for 0.5 s.</p>
     <div class="attacks">
-      <div class="attack labels"><span>#</span><span>Sniper</span><span>Regular</span><span>Rapid</span></div>
+      <div class="attack labels"><span>#</span><span>Sniper</span><span>Regular</span><span>Rapid</span><span>Delay (s)</span></div>
       <div id="cycle"></div>
     </div>
     <button type="button" id="add">+ Add attack</button>
@@ -104,12 +149,16 @@
 <script src="../shared/map-library.js"></script>
 <script src="../shared/tools.js?v=6"></script>
 <script src="../shared/projectiles.js?v=8"></script>
-<script src="../shared/theme.js?v=8"></script>
-<script src="profiles.js"></script>
-<script src="simulation.js"></script>
-<script src="../shared/arena-replays.js"></script>
-<script src="recorder.js"></script>
+<script src="../shared/theme.js?v=9"></script>
+<script src="profiles.js?v=5"></script>
+<script src="rapid-fan.js"></script>
+<script src="simulation.js?v=18"></script>
+<script src="../shared/arena-replays.js?v=2"></script>
+<script src="recorder.js?v=2"></script>
 <script src="chat.js"></script>
-<script src="arena.js"></script>
+<script src="../replay-player/encode.js?v=2"></script>
+<script src="tas.js?v=2"></script>
+<script src="arena.js?v=9"></script>
+<script src="tas-ui.js?v=2"></script>
 </body>
 </html>

@@ -32,7 +32,8 @@ function clock(ms){
   return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
 }
 function elimination(d){return d.data.killer+' → '+d.data.username}
-function setup(data){
+let replayFilename;
+function setup(data,filename){
   if(!Array.isArray(data?.frames)||!data.frames.length||!Array.isArray(data.eventBuffer)
       ||data.frames.some(f=>!Number.isFinite(f?.timeMs)||!Array.isArray(f.tanks)||!Array.isArray(f.paths)))
     throw Error('Replay needs readable snapshots and events.');
@@ -42,7 +43,7 @@ function setup(data){
     &&e.data.map.map[0]?.length&&e.data.map.map.every(Array.isArray));
   if(!welcomes.length)throw Error('Replay has no supported map.');
   maps=welcomes;
-  frames=data.frames.sort((a,b)=>a.timeMs-b.timeMs);
+  frames=data.frames.slice().sort((a,b)=>a.timeMs-b.timeMs);
   paths=frames.filter(f=>f.paths.length);
   prepareEffects(events);
   deaths=events.filter(e=>e.event==='death');
@@ -79,11 +80,12 @@ function setup(data){
     }
   }
   replay=data;
+  replayFilename=filename;
   end=Math.max(frames.at(-1).timeMs,events.at(-1).timeMs,Number(data.matchLength)||0);
   el('scrub').max=end;
   el('empty').hidden=true;
   el('player').hidden=el('open').hidden=false;
-  el('mapAction').hidden=el('export').hidden=false;
+  el('mapAction').hidden=el('btnks').hidden=el('export').hidden=false;
   el('mapName').textContent=data.mapName||'Replay';
   el('status').textContent=paths.length+' path packets · '+(data.unknownFrames?.length||0)+' unknown snapshots';
   el('markers').replaceChildren();
@@ -401,7 +403,9 @@ function drawDetails(frame,index,camera){
   el('red').textContent=s?.red??0;
   el('time').textContent=clock(t)+' / '+clock(end);
   const d=deaths[before(deaths,t)];
-  el('feed').textContent=el('showFeed').checked&&d&&t-d.timeMs<3000?elimination(d)+' · '+d.data.weapon:'';
+  const weapon=d?.data.weapon;
+  const label=replay.arenaVersion===1?({re:'Regular',ra:'Rapid',sn:'Sniper'})[weapon]:null;
+  el('feed').textContent=el('showFeed').checked&&d&&t-d.timeMs<3000?elimination(d)+' · '+(label||weapon):'';
 }
 function menu(id){
   for(const [button,panel] of [['list','events'],['options','settings']]){
@@ -582,7 +586,7 @@ async function openReplays(files,save=true){
       const file=await item.read();
       const data=await readReplay(file,opened>0);
       if(id!==importId)return;
-      if(!opened)setup(data);
+      if(!opened)setup(data,file.name);
       opened++;
       if(save){
         if(target){
@@ -624,6 +628,19 @@ document.ondrop=e=>{
   document.body.classList.remove('drag');
   if(el('collection').open)el('collection').close();
   openReplays(Array.from(e.dataTransfer.files));
+};
+el('btnks').onclick=async()=>{
+  const current=replay,button=el('btnks');
+  if(!current||button.disabled)return;
+  button.disabled=true;
+  el('status').textContent='Encoding replay…';
+  try{
+    const file=await Btnks.encode(current,replayFilename);
+    BT.download(file);
+    if(current===replay)el('status').textContent='Download started · '+file.name;
+  }catch(error){
+    if(current===replay)el('status').textContent='Export failed · '+error.message;
+  }finally{button.disabled=false}
 };
 let exportJob,previewURL;
 function clearMovie(){

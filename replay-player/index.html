@@ -7,7 +7,7 @@
 <link rel="icon" href="../assets/bt.svg">
 <link rel="stylesheet" href="../shared/base.css?v=4">
 <script src="../shared/page.js"></script>
-<link rel="stylesheet" href="viewer.css">
+<link rel="stylesheet" href="viewer.css?v=2">
 <link rel="stylesheet" href="../shared/map-library.css">
 </head>
 <body>
@@ -17,6 +17,7 @@
 <nav><bt-tools></bt-tools><a id="themeOpen" href="../theme-editor/" target="_blank" rel="noopener">Theme editor ↗</a><button id="library">Library</button>
 <button class="secondary" id="open" hidden>Open replay</button>
 <select aria-label="Open current map" id="mapAction" hidden><option value="">Map</option><option value="editor">Edit map</option><option value="analyser">Analyse map</option><option value="download">Download map JSON</option></select>
+<button class="secondary" id="btnks" hidden>Export .btnks</button>
 <button class="primary" id="export" hidden>Export MP4</button></nav>
 </header>
 <input type="file" id="file" accept=".btnks,.json,.zip" multiple hidden>
@@ -87,7 +88,7 @@
 <div id="status" role="status"></div>
 </main>
 <script src="../shared/storage.js"></script>
-<script src="../shared/arena-replays.js"></script>
+<script src="../shared/arena-replays.js?v=2"></script>
 <script src="../map-analyser/vendor/map-model.js"></script>
 <script src="../arena/maps.js"></script>
 <script src="../shared/map-library.js"></script>
@@ -96,7 +97,8 @@
 <script src="mp4.js"></script>
 <script src="../shared/projectiles.js?v=8"></script>
 <script src="../shared/theme.js?v=8"></script>
-<script src="decode.js?v=6"></script>
-<script src="viewer.js?v=7"></script>
+<script src="decode.js?v=7"></script>
+<script src="encode.js?v=2"></script>
+<script src="viewer.js?v=9"></script>
 </body>
 </html>

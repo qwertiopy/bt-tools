@@ -37,8 +37,20 @@ def decode_frame(record, index):
             offset += 5
         paths.append(dict(byteOffset=start, actorId=actor, typeCode=flags >> 4,
                           teamCode=flags & 15, points=points))
-    return dict(index=index, timeMs=record["timeOffset"],
-                clockRaw=int.from_bytes(data[:3], "big"), tanks=tanks, paths=paths)
+    frame = dict(index=index, timeMs=record["timeOffset"],
+                 clockRaw=int.from_bytes(data[:3], "big"), tanks=tanks, paths=paths)
+    # Optional BT Tools data for sub-unit positions and Arena presentation.
+    extra = record.get("btArena")
+    if extra:
+        frame["cameraId"] = extra["cameraId"]
+        for tank, (x, y, angle, shield) in zip(tanks, extra["tanks"], strict=True):
+            tank.update(x=x, y=y, angleRaw=angle, shield=shield)
+        for path, (duration, points) in zip(paths, extra["paths"], strict=True):
+            if duration is not None:
+                path["arenaDuration"] = duration
+            for point, (x, y, time) in zip(path["points"], points, strict=True):
+                point.update(x=x, y=y, timeRaw=time)
+    return frame
 
 
 def decode(path):

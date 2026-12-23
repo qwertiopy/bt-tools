@@ -13,6 +13,17 @@ async function checkArenaReplay(){
     const data=await readReplay(await ArenaReplays.file(recording.id));
     if(data.frames.at(-1).timeMs!==10500||!data.frames.some(f=>f.paths.length))
       throw Error('Incomplete replay');
+    const encoded=await Btnks.encode(data);
+    const reopened=await readReplay(encoded);
+    if(reopened.unknownFrames.length||reopened.frames.length!==data.frames.length||
+        reopened.frames.at(-1).cameraId!==data.frames.at(-1).cameraId||
+        reopened.frames.flatMap(f=>f.paths).length!==data.frames.flatMap(f=>f.paths).length)
+      throw Error('Incomplete .btnks round trip');
+    const welcome=reopened.eventBuffer.find(e=>e.event==='welcome').data;
+    const roster=reopened.eventBuffer.find(e=>e.event==='tank info').data;
+    if(welcome.config.matchDarkMode!==null||!welcome.mapNames.length||
+       Object.keys(roster.idPool).some(name=>!roster.tankObjects[name]||!roster.tanks[name].appearance))
+      throw Error('Incomplete client initialization events');
     await ArenaReplays.remove(recording.id);
     recording.step({x:0,y:0},game.player);
     let rejected=false;
@@ -21,5 +32,5 @@ async function checkArenaReplay(){
   }finally{await ArenaReplays.remove(recording.id)}
 }
 const statusLine=document.querySelector('p');
-checkArenaReplay().then(()=>statusLine.textContent='Passed · Two autosaves, pause, JSON playback and deletion',
+checkArenaReplay().then(()=>statusLine.textContent='Passed · Two autosaves, pause, JSON and .btnks playback and deletion',
   error=>statusLine.textContent='Failed · '+error.message);

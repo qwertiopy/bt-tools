@@ -25,7 +25,26 @@ function decodeFrame(record,index) {
     }
     paths.push({byteOffset,actorId,typeCode:flags>>4,teamCode:flags&15,points});
   }
-  return {index,timeMs:record.timeOffset,clockRaw:bytes[0]*65536+bytes[1]*256+bytes[2],tanks,paths};
+  const frame={index,timeMs:record.timeOffset,clockRaw:bytes[0]*65536+bytes[1]*256+bytes[2],tanks,paths};
+  const extra=record.btArena;
+  if(extra){
+    frame.cameraId=extra.cameraId;
+    tanks.forEach((tank,i)=>{
+      const [x,y,angleRaw,shield]=extra.tanks[i];
+      if(![x,y,angleRaw].every(Number.isFinite))throw Error('Invalid arena tank');
+      Object.assign(tank,{x,y,angleRaw,shield:!!shield});
+    });
+    paths.forEach((path,i)=>{
+      const [duration,points]=extra.paths[i];
+      if(Number.isFinite(duration))path.arenaDuration=duration;
+      path.points.forEach((point,j)=>{
+        const [x,y,timeRaw]=points[j];
+        if(![x,y,timeRaw].every(Number.isFinite))throw Error('Invalid arena path');
+        Object.assign(point,{x,y,timeRaw});
+      });
+    });
+  }
+  return frame;
 }
 async function readReplay(file,validateOnly=false) {
   if(/\.json$/i.test(file.name)){
@@ -54,6 +73,7 @@ async function readReplay(file,validateOnly=false) {
     try{frames.push(decodeFrame(record,index))}
     catch(err){unknownFrames.push({index,reason:err.message,record})}
   });
-  return {replayHost:data.replayHost,mapName:data.mapName,matchLength:data.matchLength,eventBuffer:data.eventBuffer,frames,unknownFrames};
+  const {binaryBuffer,...metadata}=data;
+  return {...metadata,frames,unknownFrames};
 }
 if(typeof module!=='undefined')module.exports={decodeFrame};

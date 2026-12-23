@@ -12,6 +12,17 @@ function roster(){
   slots[1]={name:'Nova Prime',traits:{followDistance:4,attackRhythm:.25,dodge:false,cycle:[[3]]}};
   return slots;
 }
+test('custom bots inherit shared reaction time unless explicitly overridden, including on spawn',()=>{
+  const profiles=roster();
+  profiles[2].traits={...profiles[1].traits,reactionTime:0};
+  const s=map.create({profiles,reactionTime:150,redBots:2});
+  map.command(s,'/spawn Echo');
+  assert.deepEqual(s.bots.map(bot=>bot.reaction),[18,18,0]);
+  tick(s,1);
+  assert.equal(s.bots[1].sample.ticks,0);
+  assert.equal(s.bots[2].sample.ticks,1);
+});
+
 function tick(s,n){
   for(let i=0;i<n;i++)map.step(s);
 }
@@ -25,11 +36,61 @@ test('eight profiles and shared behaviour survive reload and reject ambiguous na
   reload().save(settings);
   assert.deepEqual(structuredClone(reload().load()),settings);
   assert.equal(settings.profiles.length,8);
+  Object.assign(settings,{fakePing:90,reactionTime:180,maxAttackDistance:8,delays:[null,0]});
+  Object.assign(settings.profiles[1].traits,{reactionTime:0,maxAttackDistance:3.75,delays:[.25]});
+  reload().save(settings);
+  assert.deepEqual(structuredClone(reload().load()),settings);
+  for(const changes of [{fakePing:-1},{reactionTime:5001},{delays:[0]},{delays:[-1,null]},{maxAttackDistance:-2}]){
+    assert.throws(()=>reload().save({...settings,...changes}));
+  }
   for(const name of ['  ATLAS ','me','You',' ','Nova #2']){
     settings.profiles[1].name=name;
     assert.throws(()=>reload().save(settings),/name/);
   }
   assert.equal(reload().load().profiles[1].name,'Nova Prime');
+});
+
+test('saved slots allow repeats, renamed profiles and a ninth bot on one side',()=>{
+  const data=new Map();
+  const localStorage={getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value)};
+  const source=readFileSync(new URL('../arena/profiles.js',import.meta.url),'utf8');
+  const reload=()=>runInNewContext(source+'\nBotProfiles',{localStorage});
+  const list=roster();
+  list.push({name:'Jupiter',traits:list[1].traits});
+  const settings={profiles:list,cycle:[[0]],dodge:true,followDistance:5,attackRhythm:.5,
+    role:'spectate',blueBots:1,redBots:9,coordination:{b:'advanced',r:'coordinated'},slots:{b:[8],r:[1,8,8,0,2,3,4,5,6]}};
+  reload().save(settings);
+  const saved=structuredClone(reload().load());
+  assert.deepEqual(saved,settings);
+  saved.profiles[8].name='Saturn';
+  const s=map.create(saved);
+  assert.deepEqual(s.bots.slice(0,4).map(b=>b.name),['Saturn','Nova Prime','Saturn #2','Saturn #3']);
+  assert.equal(s.bots[3].traits.dodge,false);
+  map.command(s,'/spawn Saturn');
+  assert.equal(s.bots.at(-1).name,'Saturn #4');
+  assert.equal(s.bots.at(-1).team,'b');
+});
+
+test('new slots prefer unused profiles while preserving assigned slots',()=>{
+  assert.deepEqual(profiles.lineup({profiles:roster(),blueBots:2,redBots:2,slots:{r:[0]}}),
+    {b:[1,2],r:[0,3]});
+});
+
+test('Athena fires all five rapid lanes at her 2.5-block follow and attack limit',()=>{
+  const list=roster();
+  list[1]={name:'Athena',traits:{followDistance:2.5,maxAttackDistance:2.5,
+    attackRhythm:.1,dodge:true,cycle:[[3,3,3,3,3]],delays:[0]}};
+  for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++){
+    const s=map.create({profiles:list,slots:{r:[1]},respawn:0,protection:4});
+    s.bots[0].x=300;
+    map.step(s);
+    assert.equal(s.shots.length,5);
+    assert.ok(s.shots.every(b=>b.code===3&&b.source.name==='Athena'));
+    const angles=s.shots.map(b=>Math.atan2(b.dy,b.dx)*180/Math.PI);
+    for(let i=0;i<5;i++)assert.ok(Math.abs(angles[i]-8*(i-2))<1e-6);
+    for(let i=0;i<75&&!s.score[1];i++)map.step(s,{x,y});
+    assert.equal(s.score[1],1);
+  }
 });
 
 test('a named spawn uses its own aim rhythm, cycle, distance and dodge setting',()=>{
@@ -45,7 +106,16 @@ test('a named spawn uses its own aim rhythm, cycle, distance and dodge setting',
   assert.equal(s.shots[0].source,nova);
   assert.equal(s.shots[0].code,3);
   assert.equal(nova.x,950);
-  assert.throws(()=>map.command(s,'/spawn Nova Prime'),/already/);
+  map.command(s,'/spawn Nova Prime');
+  const copy=s.bots.at(-1);
+  assert.equal(copy.name,'Nova Prime #2');
+  assert.deepEqual(copy.traits,nova.traits);
+  assert.equal(copy.wait,30);
+  assert.equal(map.command(s,'/spectate nova prime #2').focus,copy);
+  map.command(s,'/spectate me');
+  map.command(s,'/kick Nova Prime #2');
+  assert.ok(s.bots.includes(nova));
+  assert.ok(!s.bots.includes(copy));
   map.command(s,'/kick Nova Prime');
   assert.equal(s.shots.length,0);
   map.command(s,'/spawn Nova Prime');

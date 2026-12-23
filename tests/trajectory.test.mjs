@@ -62,6 +62,18 @@ test('shared theme and playback drawing use world diameters and honour art scale
   assert.deepEqual(scales,[[48/45,48/45]]);
 });
 
+test('arena bullets use the firing team colour and leave unassigned artwork unchanged',()=>{
+  const colours=[];
+  const ctx={beginPath(){},arc(){},save(){},restore(){},translate(){},rotate(){},scale(){},
+    fill(){colours.push(this.fillStyle)}};
+  const w={ctx,structuredClone};
+  for(const f of ['projectiles','theme'])runInNewContext(readFileSync(new URL('../shared/'+f+'.js',import.meta.url),'utf8'),w);
+  for(const code of [0,3]){
+    for(const team of ['r','b',undefined])w.paintProjectile(code,0,0,0,null,false,team);
+  }
+  assert.deepEqual(colours.filter((_,i)=>i%2===0),['#ff796e','#64baff','#ffdf89','#ff796e','#64baff','#ffdf89']);
+});
+
 test('client sprite sizes stay separate from projectile hitboxes',()=>{
   const {projectileArtSize,projectileRadius,weapons}=settings;
   assert.equal(weapons[2],'Flashbang');
