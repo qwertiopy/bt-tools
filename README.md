@@ -23,6 +23,14 @@ Open the website and select a tool from the dashboard. No BlockTanks account or 
 - Transfer maps between the editor and analyser using **Analyse map** or **Full editor**.
 - Select **Apply theme** in the Theme Editor to use your custom theme.
 
+## Creating and sharing themes
+
+- In the Theme Editor, name your theme and open **Details** to add an artist name, version and description.
+- Select **Template → Download template** for a labelled PNG. Draw inside the transparent squares, keep the original canvas size and save with transparency. Choose **Template → Import painted PNG** to assign the painted squares automatically. Empty squares leave existing sprites alone.
+- To update artwork, choose its image under **Spritesheet** and select **Replace sheet**. Keep the sprites in the same places to reuse the crops, anchors and transforms.
+- Open **Library → Save current theme** to keep a thumbnail and editable copy in this browser. **Apply** uses a saved theme without changing your draft. **Edit** opens it in the editor. Use a different name to save a variation.
+- Select **Export theme** to download one `.bttheme` file with the images, settings and preview. Drop it into the editor or choose **Import theme**, then select **Apply theme** to use it. For an existing folder containing `theme.json`, use **Folders → Import folder**.
+
 ## Playing and watching in the Practice Arena
 
 - Open **Settings**, choose **Play on Blue**, **Play on Red** or **Spectate**, and set the number of bots on each team. Pick a profile for each team slot. Use **Edit** beside a slot to change its profile’s traits. Each side can field as many bots as you have profiles, space permitting. Your tank is separate from the bot counts. Select **Apply and restart**.

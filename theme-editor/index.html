@@ -18,12 +18,17 @@
 <bt-tools></bt-tools>
 <bt-versions></bt-versions>
 <button id="newTheme">New</button>
-<button id="files">Folders</button>
+<button id="libraryOpen">Library</button>
+<button id="importPack">Import theme</button>
+<button id="exportPack">Export theme</button>
+<input type="file" id="packInput" accept=".bttheme" hidden>
 <button id="apply" class="primary">Apply theme</button>
 </div>
 </header>
 <div class="bar">
 <input id="name" aria-label="Theme name" maxlength="80" value="Untitled" placeholder="Theme name">
+<button id="detailsOpen">Details</button>
+<button id="files">Folders</button>
 <nav aria-label="Editing tools">
 <button id="spritesTab" aria-pressed="true">Sprites</button>
 <button id="paletteTab" aria-pressed="false">Colours</button>
@@ -32,7 +37,8 @@
 </div>
 <div class="workspace">
 <section id="sprites">
-<div class="row"><h2>Spritesheet</h2><button id="upload">+ Add images</button></div>
+<div class="row"><h2>Spritesheet</h2><button id="templateOpen">Template</button><button id="replaceSheet">Replace sheet</button><button id="upload">+ Add images</button></div>
+<input id="replacement" type="file" accept="image/png,image/jpeg,image/webp" hidden>
 <input id="themeUpload" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
 <div class="tools">
 <select id="sheetAsset" aria-label="Current image"></select>
@@ -42,7 +48,7 @@
 </div>
 <div class="board">
 <canvas id="sheetCanvas" width="960" height="540" aria-label="Spritesheet preview"></canvas>
-<div id="emptySheet"><div class="glyph">▦</div><strong>Drop a sprite or sheet here</strong><small>Transparent PNG recommended · WebP and JPEG supported</small><button id="browse">Choose images</button></div>
+<div id="emptySheet"><div class="glyph">▦</div><strong>Drop artwork or a .bttheme here</strong><small>Transparent PNG recommended · WebP and JPEG supported</small><button id="browse">Choose images</button></div>
 </div>
 <div class="row hint"><small id="sheetInfo"></small><small>Drag to select · Middle drag to pan</small></div>
 <div class="tools grid">
@@ -83,6 +89,28 @@
 </aside>
 </div>
 </main>
+<dialog id="details" aria-labelledby="detailsTitle">
+<form method="dialog">
+<div class="row"><h2 id="detailsTitle">Theme details</h2><button>Done</button></div>
+<label>Author<input id="author" maxlength="80" placeholder="Artist or team"></label>
+<label>Version<input id="themeVersion" maxlength="32" placeholder="1.0"></label>
+<label>Description<textarea id="description" rows="4" maxlength="500"></textarea></label>
+</form>
+</dialog>
+<dialog id="gallery" aria-labelledby="galleryTitle">
+<div class="row"><h2 id="galleryTitle">Theme library</h2><button id="saveLocal" class="primary">Save current theme</button><button id="galleryClose">Close</button></div>
+<p>Saved in this browser. Export a .bttheme to share or back up your work.</p>
+<p id="galleryStatus" role="status"></p>
+<div id="cards"></div>
+</dialog>
+<dialog id="template" aria-labelledby="templateTitle">
+<div class="row"><h2 id="templateTitle">Spritesheet template</h2><button id="templateClose">Close</button></div>
+<p>Paint inside the 128 × 128 transparent squares on a new layer. Keep the canvas size and export as a transparent PNG. Labels and borders sit outside the crops.</p>
+<p>Import your painted template to assign every nonempty square. Blank squares keep their current assignments.</p>
+<div class="tools"><button id="templateDownload">Download template</button><button id="templateImport" class="primary">Import painted PNG</button></div>
+<input type="file" id="painted" accept="image/png" hidden>
+<p id="templateStatus" role="status"></p>
+</dialog>
 <dialog id="folders" aria-labelledby="foldersTitle">
 <div class="row"><h2 id="foldersTitle">Theme folders</h2><button id="done">Close</button></div>
 <h3>Workspace themes</h3>
@@ -91,16 +119,20 @@
 <div class="tools"><select id="libraryThemes" aria-label="Saved themes"></select><button id="loadTheme">Open</button></div>
 <button class="primary" id="saveTheme">Save to workspace</button>
 <hr>
-<h3>Portable themes</h3>
+<h3>Advanced folder exchange</h3>
 <p>Import a folder containing theme.json and its images. Export creates a named subfolder at your chosen location.</p>
 <div class="tools"><button id="importTheme">Import folder</button><button id="exportTheme">Export folder</button></div>
 <p id="fileStatus" role="status"></p>
 </dialog>
 <script src="../shared/storage.js"></script>
 <script src="../shared/projectiles.js?v=8"></script>
-<script src="../shared/theme.js?v=8"></script>
+<script src="../shared/theme.js?v=9"></script>
+<script src="../replay-player/archive.js?v=2"></script>
+<script src="package.js"></script>
+<script src="sheets.js"></script>
 <script src="../shared/tools.js?v=5"></script>
 <script src="../shared/versions.js"></script>
-<script src="theme-editor.js?v=8"></script>
+<script src="theme-editor.js?v=9"></script>
+<script src="artist.js"></script>
 </body>
 </html>

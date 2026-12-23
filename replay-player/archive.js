@@ -1,4 +1,4 @@
-// Read only replay entries. Archive paths never become local directory names.
+// Archive paths never become local directory names.
 async function limitedBlob(stream,limit){
   const chunks=[];
   let size=0;
@@ -25,7 +25,7 @@ function crc32(bytes){
   return (crc^-1)>>>0;
 }
 
-async function zipEntries(file){
+async function zipEntries(file,{include,maxEntries=65534,maxTotal=1024**3}={}){
   const view=async (start,length)=>new DataView(await file.slice(start,start+length).arrayBuffer());
   const tail=await view(Math.max(0,file.size-65557),65557);
   let pos=tail.byteLength-22;
@@ -36,6 +36,7 @@ async function zipEntries(file){
   const offset=tail.getUint32(pos+16,true);
   if(tail.getUint32(pos+4,true)||count===65535||size>32*1024*1024||offset+size>file.size)
     throw Error('Use a single standard ZIP archive under 4 GB.');
+  if(count>maxEntries)throw Error('Too many ZIP entries.');
   const dir=await view(offset,size);
   const results=[];
   let i=0,total=0;
@@ -46,10 +47,10 @@ async function zipEntries(file){
     const name=path.split(/[\\/]/).pop();
     const flags=u16(8),method=u16(10),check=u32(16),packed=u32(20),length=u32(24),start=u32(42);
     i+=46+u16(28)+u16(30)+u16(32);
-    if(!/\.(btnks|json)$/i.test(name)||name.startsWith('._')||path.startsWith('__MACOSX/'))continue;
+    if(include?!include(path):(!/\.(btnks|json)$/i.test(name)||name.startsWith('._')||path.startsWith('__MACOSX/')))continue;
     total+=length;
-    if(total>1024**3)throw Error('Split archives larger than 1 GB unpacked.');
-    results.push({name,async read(){
+    if(total>maxTotal)throw Error('Archive exceeds the unpacked size limit.');
+    results.push({name,path,length,async read(){
       if(flags&1||![0,8].includes(method))throw Error('Use unencrypted ZIP with Store or Deflate.');
       if(length>128*1024*1024)throw Error('Replay exceeds 128 MB.');
       const header=await view(start,30);
@@ -63,6 +64,6 @@ async function zipEntries(file){
       return new File([result],name);
     }});
   }
-  if(!results.length)throw Error('No .btnks or .json files in ZIP.');
+  if(!results.length&&!include)throw Error('No .btnks or .json files in ZIP.');
   return results;
 }

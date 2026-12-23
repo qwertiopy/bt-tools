@@ -267,6 +267,11 @@ function validateTheme(data){
     throw Error('Expected a named version 1 theme.');
   const clean=structuredClone(defaultTheme);
   clean.name=data.name;
+  for(const [key,limit] of Object.entries({author:80,description:500,themeVersion:32})){
+    const value=data[key]??'';
+    if(typeof value!=='string'||value.length>limit)throw Error('Invalid theme '+key+'.');
+    if(value)clean[key]=value;
+  }
   for(const [group,colors] of Object.entries(clean.colors)){
     for(const key of Object.keys(colors)){
       const color=data.colors?.[group]?.[key]??colors[key];

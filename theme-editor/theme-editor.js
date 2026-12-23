@@ -4,15 +4,12 @@ const ctx=el('scene').getContext('2d');
 const channel=typeof BroadcastChannel==='undefined'?null:new BroadcastChannel('replay-theme');
 projectileOptions(el('previewWeapon'),false,spriteRadii);
 el('previewWeapon').onchange=el('showRadius').onchange=scene;
-function slotLabel(slot){
-  return slot.split('.').map(part=>/^\d+$/.test(part)?projectileName(part):part[0].toUpperCase()+part.slice(1)).join(' / ');
-}
-function scene(){
+function scene(showGuides=true){
   drawMap([[1,1,0,0,0,0,1,1],[0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],[1,0,0,1,1,0,0,1]]);
   paintTank({x:190,y:195,angleRaw:0},{name:'Blue',team:'b'},true);
   paintTank({x:610,y:195,angleRaw:90},{name:'Red',team:'r'},true);
   const code=Number(el('previewWeapon').value),radius=spriteRadii[code];
-  const outline=el('showRadius').checked;
+  const outline=showGuides&&el('showRadius').checked;
   el('projectileSize').textContent='Sprite radius '+radius+' u · '+(radius/50)+' blocks wide · '+
     (code===7?'Beam width ':'Sprite size ')+projectileArtSize(code)+' u';
   if(code===7)paintBeam({x:225,y:195},{x:575,y:195},outline);
@@ -41,6 +38,7 @@ function refreshThemePreview(){
 function rebuild(){
   sheetView.id=null;sheetView.selection=null;
   el('name').value=theme.name;
+  for(const key of ['author','description','themeVersion'])el(key).value=theme[key]||'';
   buildThemeFields();renderThemeAssets();setSpriteSelection(null);fitSheet();
   refreshSpriteAssignment();scene();
   el('themeAssetStatus').textContent='';
@@ -282,10 +280,6 @@ el('themeUpload').onchange=e=>{
   const files=Array.from(e.target.files);e.target.value='';addImages(files);
 };
 document.ondragover=e=>e.preventDefault();
-document.ondrop=e=>{
-  e.preventDefault();
-  if(!el('folders').open){showTab(false);addImages(Array.from(e.dataTransfer.files))}
-};
 function replaceDraft(){
   return !dirty||confirm('Discard unapplied edits and open another theme?');
 }
@@ -295,13 +289,16 @@ el('newTheme').onclick=async()=>{
   await installTheme({manifest:defaultTheme,assets:[]});
   rebuild();refreshThemePreview();
 };
+async function applyPack(snapshot){
+  await preference('activeTheme',snapshot);
+  channel?.postMessage('apply');
+}
 el('apply').onclick=async()=>{
   try{
     theme.name=themeFolderName(el('name').value);
     const snapshot=themeSnapshot();
-    await preference('activeTheme',snapshot);
+    await applyPack(snapshot);
     await versions.flush();
-    channel?.postMessage('apply');
     dirty=false;
     el('status').textContent='Applied to player and maps · '+theme.name;
   }catch(err){el('status').textContent=err.message}
@@ -357,13 +354,15 @@ el('reconnect').onclick=fileAction(async()=>{
   await listThemes();
 });
 async function openFolder(dir){
-  const pack=await readThemeFolder(dir);
+  await openPack(await readThemeFolder(dir));
+}
+async function openPack(pack){
   if(!replaceDraft())return;
   await versions.flush();
   await installTheme(pack);
   rebuild();refreshThemePreview();
-  el('folders').close();
-  el('status').textContent='Loaded · Apply to update the player';
+  document.querySelector('dialog[open]')?.close();
+  el('status').textContent='Loaded · Apply theme to use it';
 }
 el('importTheme').onclick=fileAction(async()=>openFolder(await pickFolder('theme-import','read')));
 el('loadTheme').onclick=fileAction(async()=>{

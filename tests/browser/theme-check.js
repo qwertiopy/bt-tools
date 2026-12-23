@@ -31,6 +31,27 @@ document.querySelector('button').onclick=async function(){
     if(theme.sprites['tank.body.blue'].rotationOffset!==90||themeAssets.get('asset-1').image.naturalWidth!==32)
       throw Error('Theme round trip failed');
     log('Theme saved, updated and reloaded with PNG and crop');
+    theme.author='Test artist';
+    const archive=await themeArchive(themeSnapshot(),png);
+    await installTheme({manifest:defaultTheme,assets:[]});
+    await installTheme(await readThemeArchive(archive));
+    if(theme.author!=='Test artist'||theme.sprites['tank.body.blue'].rotationOffset!==90||
+       themeAssets.get('asset-1').image.naturalWidth!==32)throw Error('Theme package round trip failed');
+    log('Reopened .bttheme with metadata, image and transform');
+    const {canvas,art,cells}=sheetTemplate();
+    art.fillRect(cells[0].x,cells[0].y,1,1);
+    art.fillRect(cells.at(-1).x+127,cells.at(-1).y+127,1,1);
+    const asFile=async canvas=>new File([await new Promise(done=>canvas.toBlob(done))],'sheet.png',{type:'image/png'});
+    await replaceArtwork(themeAssets.get('asset-1'),await asFile(canvas));
+    const updated=themeAssets.get('asset-1'),painted=paintedCells(updated.image);
+    if(painted.length!==2||painted[0].slot!==spriteSlots[0]||painted[1].slot!==spriteSlots.at(-1))
+      throw Error('Wrong painted template cells');
+    image.width=8;
+    try{await replaceArtwork(updated,await asFile(image));throw Error('Accepted undersized replacement')}
+    catch(err){if(!err.message.includes('Sheet too small'))throw err}
+    if(themeAssets.get('asset-1')!==updated||theme.sprites['tank.body.blue'].rotationOffset!==90)
+      throw Error('Replacement lost artwork or transforms');
+    log('Detected painted cells only and preserved assignments across valid and undersized replacements');
     log('PASS');
   }catch(err){log('FAIL '+err)}
   finally{
