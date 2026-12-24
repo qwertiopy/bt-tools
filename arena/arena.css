@@ -2,6 +2,32 @@ main{position:fixed;inset:0;overflow:hidden}
 main.hideUI>:not(canvas){display:none!important}
 #timeScale{font-variant-numeric:tabular-nums;background:#09121de8}
 #menuSpeed,#timeScale.accelerated{color:var(--mint)}
+#debugOpen[aria-pressed=true],#debugToggle[aria-pressed=true]{color:var(--mint);border-color:var(--mint)}
+#debugToggle{background:#09121de8;color:var(--muted);font-variant-numeric:tabular-nums}
+#debugToggle[aria-pressed=false] span+span,#debugToggle[aria-pressed=true] #hudFPS{display:none}
+#hudFPS{color:var(--mint);display:inline-block;min-width:7ch}
+#debugPanel{position:absolute;top:64px;right:16px;width:min(275px,calc(100% - 32px));max-height:calc(100% - 80px);overflow:auto;overscroll-behavior:contain;background:#0b141ff5;border:1px solid #364656;border-radius:13px;box-shadow:0 10px 32px #0004;padding:13px;text-align:left;font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted);z-index:2}
+#debugPanel .debugBar,#debugPanel .debugRate{display:flex;align-items:center;gap:7px}
+#debugPanel strong,#debugPanel dd{color:#e2edf6}
+#debugPanel button{padding:3px 6px;font-size:11px}
+#debugPanel #debugClose{font-size:17px;line-height:1}
+#debugStatus{margin-right:auto;color:var(--mint)}
+#debugPanel .debugRate{margin:8px 0 4px}
+#debugFPS{color:var(--mint);font-size:22px}
+#debugTicks{margin-left:auto}
+#debugPanel svg{display:block;width:100%;height:42px;background:#060d17;border-radius:5px;overflow:hidden}
+#debugPanel dl{display:grid;grid-template-columns:1fr auto;gap:5px 3px;margin:9px 0}
+#debugPanel dd{margin:0;text-align:right}
+#debugCounts,.debugLabel{padding-top:8px;border-top:1px solid var(--edge)}
+.debugLabel{color:var(--mint);font-weight:600}
+.tasMode #debugPanel{max-height:calc(100% - 74px);grid-row:1}
+@media(max-width:980px){
+  #debugSlot #debugPanel{position:static;margin:12px auto;width:100%;max-height:none}
+}
+@media(max-width:650px){
+  #debugPanel{right:8px;top:105px;max-height:calc(100% - 115px)}
+  .tasMode #debugPanel{max-height:calc(100% - 110px)}
+}
 canvas{display:block;width:100%;height:100%;cursor:crosshair;touch-action:none}
 button,.controls a{border:1px solid #344252;border-radius:8px;background:var(--control);padding:8px 14px}
 a{text-decoration:none;color:inherit}
@@ -92,6 +118,16 @@ dialog h2{font-size:22px;margin-bottom:16px}
 #lineup select,#profile{min-width:0;flex:1;width:0}
 #lineup button{font-size:12px;padding:6px 8px}
 .profilePicker{margin-top:10px}
+.profileFiles{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.profileFiles button{font-size:13px}
+#botFileStatus{color:var(--mint);overflow-wrap:anywhere}
+#botFileStatus:empty{display:none}
+#plannerSettings{border-top:1px solid var(--edge);padding-top:12px;margin-top:14px}
+#plannerSettings summary{cursor:pointer;font-weight:650;color:var(--mint)}
+#plannerFields h4{margin:16px 0 8px}
+#plannerFields label{font-size:13px}
+#plannerFields input{flex:none}
+#resetPlanner{margin-top:14px}
 #botName{width:min(56%,250px);min-width:0}
 #profileFields{margin-bottom:12px}
 #traits{border:0;padding:0;margin:0;min-width:0}

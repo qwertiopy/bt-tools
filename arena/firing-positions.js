@@ -96,9 +96,10 @@ function firingPositions({map,blocked,halfTank,cell,center,firstWall,radius,make
       const source=zone(p),link=table[source];
       if(!link.direct&&(sniper||!link.bounce))return;
       const travel=Math.hypot(p.x-bot.x,p.y-bot.y);
-      const score=.55*travel+45*cost+2*Math.abs(d-preferred);
-      if(link.direct)ranked.push({p,d,score:score-5*link.direct,source});
-      if(!sniper&&link.bounce)ranked.push({p,d,score:score+60-5*link.bounce,source,banks:link.banks});
+      const prefs=bot.planner;
+      const score=prefs.travel*travel+prefs.steps*cost+prefs.spacing*Math.abs(d-preferred);
+      if(link.direct)ranked.push({p,d,score:score-prefs.visibility*link.direct,source});
+      if(!sniper&&link.bounce)ranked.push({p,d,score:score+prefs.positionBank-prefs.visibility*link.bounce,source,banks:link.banks});
     }
     // Preserve the requested spacing exactly wherever a firing lane exists.
     for(let i=0;i<72;i++){
@@ -113,6 +114,17 @@ function firingPositions({map,blocked,halfTank,cell,center,firstWall,radius,make
     }
     return null;
   }
-  return {choose,zone,cells,entry:(source,target)=>pairs[source*count+target]};
+  // How much more firing access would the opponent gain by taking this exit?
+  function exposureGain(from,exit,allies){
+    const a=zone(from),b=zone(exit);
+    if(a===b)return 0;
+    let gain=0;
+    for(const ally of allies){
+      const table=links(zone(ally)),before=table[a],after=table[b];
+      gain=Math.max(gain,after.direct-before.direct,after.bounce-before.bounce);
+    }
+    return gain;
+  }
+  return {choose,zone,cells,exposureGain,entry:(source,target)=>pairs[source*count+target]};
 }
 if(typeof module!=='undefined')module.exports=firingPositions;

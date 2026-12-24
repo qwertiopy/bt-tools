@@ -262,5 +262,5 @@ tasEditor=(()=>{
   });
   window.addEventListener('keyup',e=>down.delete(e.key.toLowerCase()));
   new ResizeObserver(()=>{if(active())resize()}).observe(canvas);
-  return {get active(){return active()},frame,guide,reset,stop,pauseOrResume};
+  return {get active(){return active()},get running(){return !!mode},frame,guide,reset,stop,pauseOrResume};
 })();

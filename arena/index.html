@@ -7,7 +7,7 @@
 <link rel="icon" href="../assets/bt.svg">
 <link rel="stylesheet" href="../shared/base.css?v=4">
 <script src="../shared/page.js"></script>
-<link rel="stylesheet" href="arena.css?v=7">
+<link rel="stylesheet" href="arena.css?v=10">
 <link rel="stylesheet" href="tas.css">
 <link rel="stylesheet" href="../shared/map-library.css">
 </head>
@@ -55,6 +55,7 @@
     <div id="tally" aria-label="Team scores"><strong id="player">Blue <b id="blue">0</b></strong> · <strong id="bot"><b id="red">0</b> Red</strong></div>
     <button id="timeScale" title="Cycle speed (T)" aria-label="Cycle simulation speed">1×</button>
     <button id="matrixToggle" hidden aria-pressed="false" title="Show firing positions (M)">Matrix · M</button>
+    <button id="debugToggle" aria-controls="debugPanel" aria-pressed="false" title="Performance debug menu (F3)"><span id="hudFPS">— FPS</span><span>Debug</span> · F3</button>
     <select id="camera" hidden aria-label="Spectator camera"></select>
     <button id="returnToTank" hidden>Return to tank</button>
   </div>
@@ -86,11 +87,13 @@
       <div class="controls">
         <button id="matrixOpen" hidden>Position matrix</button>
         <button id="settings">Settings</button>
+        <button id="debugOpen" aria-controls="debugPanel" aria-pressed="false">Debug · F3</button>
         <button id="tasOpen">TAS mode</button>
         <button id="spectate">Spectate</button>
         <button id="reset" hidden>Restart</button>
         <a id="theme" href="../theme-editor/" target="_blank" rel="noopener">Theme · Default</a>
       </div>
+      <div id="debugSlot"></div>
       <div id="recording" hidden>
         <div id="replayStatus" role="status"></div>
         <div class="controls">
@@ -102,6 +105,31 @@
       <footer>H · Hide UI &nbsp; P · Pause &nbsp; T · Speed <span id="menuSpeed">1×</span><br><span id="help">WASD to move · Hold click to fire<br>G + drag to move a bot · Enter to chat</span></footer>
     </section>
   </div>
+  <aside id="debugPanel" hidden aria-label="Performance debug menu">
+    <div class="debugBar">
+      <strong>Performance</strong><span id="debugStatus"></span>
+      <button id="debugReset" title="Clear performance history">Clear</button>
+      <button id="debugClose" aria-label="Close debug menu" title="Close (F3)">×</button>
+    </div>
+    <div class="debugRate"><b id="debugFPS">—</b> FPS <span id="debugTicks"></span></div>
+    <svg viewBox="0 0 240 42" preserveAspectRatio="none" role="img" aria-label="Frame time over the last two seconds">
+      <path id="debugGuide" stroke="currentColor" stroke-dasharray="3 3"></path>
+      <polyline id="debugPlot" fill="none" stroke="var(--mint)" stroke-width="1.5"></polyline>
+    </svg>
+    <dl>
+      <dt>Frame · avg / p95</dt><dd id="debugFrame"></dd>
+      <dt>Peak since clear</dt><dd id="debugPeak"></dd>
+      <dt>Simulation / frame</dt><dd id="debugSim"></dd>
+      <dt>Render / frame</dt><dd id="debugRender"></dd>
+    </dl>
+    <div class="debugLabel">Bot time per frame</div>
+    <dl>
+      <dt>Movement &amp; dodge</dt><dd id="debugMove"></dd>
+      <dt>Attack planning</dt><dd id="debugAttack"></dd>
+      <dt title="Wall table lookups and live escape checks per second">Lookups / rechecks</dt><dd id="debugWalls"></dd>
+    </dl>
+    <div id="debugCounts"></div>
+  </aside>
 </main>
 <dialog id="matrixDialog" aria-labelledby="matrixTitle">
   <form method="dialog" class="rowActions"><h2 id="matrixTitle">Tower · Position matrix</h2><button>Close</button></form>
@@ -140,7 +168,7 @@
       <label>Red bots <input id="redBots" type="number" required min="1" step="1" value="1"></label>
       <label>Blue coordination <select id="blueCoord"><option value="independent">Independent</option><option value="coordinated">Coordinated</option><option value="advanced">Advanced</option></select></label>
       <label>Red coordination <select id="redCoord"><option value="independent">Independent</option><option value="coordinated">Coordinated</option><option value="advanced">Advanced</option></select></label>
-      <p class="coordHint">Coordinated bots share targets and time their spreads together. Advanced also looks for crossfire off walls.</p>
+      <p class="coordHint">Coordinated bots share targets and time their spreads. Advanced compares team attacks against possible dodges and saves shots when escape routes are covered.</p>
     </div>
     <div id="lineup" class="options"></div>
     <p id="teamError" role="alert" hidden></p>
@@ -151,6 +179,14 @@
     </div>
     <div class="rowActions"><h3>Bot profiles</h3><button type="button" id="addProfile">Add profile</button></div>
     <div class="profilePicker"><select id="profile" aria-label="Edit bot profile"></select><button type="button" id="removeProfile" hidden>Remove profile</button></div>
+    <div class="profileFiles">
+      <button type="button" id="importBots">Import profiles</button>
+      <button type="button" id="exportBot">Export selected</button>
+      <button type="button" id="exportBots">Export all</button>
+      <button type="button" id="starterBots">Use default roster</button>
+      <input id="botFile" type="file" accept=".btbots" hidden>
+    </div>
+    <p id="botFileStatus" role="status"></p>
     <p id="profileHint">Shared settings apply to bots without custom traits.</p>
     <div id="profileFields" hidden>
       <label>Name <input id="botName" maxlength="24" autocomplete="off"></label>
@@ -161,11 +197,17 @@
     <label>Follow distance (blocks) <input id="range" type="number" required min="1" max="25" step=".1" value="5"></label>
     <label>Max attack distance (blocks) <input id="maxAttackDistance" type="number" min=".01" step=".01" placeholder="No limit"></label>
     <label>Reaction time (ms) <input id="reactionTime" type="number" min="0" max="5000" value="0"></label>
-    <label>Attack rhythm (seconds) <input id="rhythm" type="number" required min="0.1" max="10" step=".05" value="0.5"></label>
+    <label>Attack rhythm (ticks) <input id="rhythm" type="number" required min="0" max="1200" step="1" value="60"></label>
     </div>
     <label class="dodge">Dodge incoming shots <input id="dodge" type="checkbox" checked></label>
+    <details id="plannerSettings">
+      <summary>Planner preferences</summary>
+      <p>Set a cost in percentage points of escape coverage. Higher costs make Advanced bots more selective. Very high costs can stop them firing.</p>
+      <div id="plannerFields"></div>
+      <button type="button" id="resetPlanner">Reset preferences</button>
+    </details>
     <div class="rowActions"><h3>Attack cycle</h3><button type="button" id="defaults">Reset cycle</button></div>
-    <p>Attack rhythm is the minimum time between volleys. Leave Delay blank to use that rhythm, or enter a longer wait. Set it to 0 to join the previous row if enough slots are free. A five-shot row waits for five valid shots. Sniper rows charge for 0.5 s.</p>
+    <p>120 ticks = 1 second. A rhythm of 0 aims without lead. 1 uses the latest movement direction. Leave Delay blank to use the rhythm or set it to 0 to join the previous row when slots are free. A five-shot row waits for a full spread unless a teammate covers the centre. Sniper rows charge for 0.5 s.</p>
     <div class="attacks">
       <div class="attack labels"><span>#</span><span>Sniper</span><span>Regular</span><span>Rapid</span><span>Delay (s)</span></div>
       <div id="cycle"></div>
@@ -182,18 +224,23 @@
 <script src="../shared/tools.js?v=6"></script>
 <script src="../shared/projectiles.js?v=8"></script>
 <script src="../shared/theme.js?v=9"></script>
-<script src="profiles.js?v=5"></script>
-<script src="rapid-fan.js"></script>
+<script src="profiles.js?v=10"></script>
+<script src="../replay-player/archive.js?v=3"></script>
+<script src="profile-file.js"></script>
+<script src="rapid-table.js?v=2"></script>
+<script src="rapid-fan.js?v=4"></script>
 <script src="tower-matrix.js"></script>
-<script src="firing-positions.js?v=2"></script>
-<script src="simulation.js?v=20"></script>
+<script src="firing-positions.js?v=4"></script>
+<script src="escape-search.js?v=6"></script>
+<script src="simulation.js?v=33"></script>
 <script src="../shared/arena-replays.js?v=2"></script>
 <script src="recorder.js?v=3"></script>
 <script src="chat.js"></script>
 <script src="../replay-player/encode.js?v=3"></script>
 <script src="tas.js?v=2"></script>
 <script src="matrix-view.js?v=2"></script>
-<script src="arena.js?v=11"></script>
-<script src="tas-ui.js?v=3"></script>
+<script src="debug.js?v=2"></script>
+<script src="arena.js?v=18"></script>
+<script src="tas-ui.js?v=4"></script>
 </body>
 </html>

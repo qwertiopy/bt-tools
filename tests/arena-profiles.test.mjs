@@ -87,7 +87,8 @@ test('Athena fires all five rapid lanes at her 2.5-block follow and attack limit
     assert.equal(s.shots.length,5);
     assert.ok(s.shots.every(b=>b.code===3&&b.source.name==='Athena'));
     const angles=s.shots.map(b=>Math.atan2(b.dy,b.dx)*180/Math.PI);
-    for(let i=0;i<5;i++)assert.ok(Math.abs(angles[i]-8*(i-2))<1e-6);
+    assert.ok(angles[3]>10.8&&angles[3]<11);
+    for(let i=0;i<5;i++)assert.ok(Math.abs(angles[i]-angles[3]*(i-2))<1e-6);
     for(let i=0;i<75&&!s.score[1];i++)map.step(s,{x,y});
     assert.equal(s.score[1],1);
   }

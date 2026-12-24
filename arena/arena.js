@@ -1,5 +1,6 @@
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
 const ui=id=>document.getElementById(id);
+const debugMenu=arenaDebug(ui);
 const keys=new Set();
 const matrixView=arenaMatrixView(ui,()=>({arena,game,focus:cameraTarget()}),render);
 let arena=Arena,mapName='Tower',recording=null;
@@ -70,6 +71,8 @@ function ring(tank,r,color,width){
   ctx.stroke();
 }
 function render(){
+  const timing=debugMenu.sample;
+  const start=timing&&performance.now();
   const {player,bots,score}=game;
   const fx=theme.colors.effects;
   ctx.setTransform(1,0,0,1,0,0);
@@ -148,6 +151,7 @@ function render(){
     ring(drag.bot,46,theme.colors.hud.pickup,4);
     if(!drag.valid)ring(drag.point,35,'#ff796e',5);
   }
+  if(timing)timing.render+=performance.now()-start;
 }
 function paintDeath(dead,age,fx){
   if(age<66){
@@ -260,6 +264,7 @@ ArenaChat.command=text=>{
 };
 ui('returnToTank').onclick=()=>ArenaChat.command('/spectate me');
 function reset(timers=game.timers,next=arena.create(timers)){
+  debugMenu.clear();
   tasEditor?.reset();
   recording=null;
   game=next;
@@ -272,6 +277,13 @@ function reset(timers=game.timers,next=arena.create(timers)){
   toggle(false);
 }
 function frame(now){
+  const tas=tasEditor?.active;
+  const running=tas?tasEditor.running:playing&&!drag;
+  debugMenu.fps(now,running);
+  if(debugMenu.enabled){
+    const state=running?(tas?'TAS':'Live'):started||tas?'Paused':'Ready';
+    debugMenu.begin(now,arena,game,running,state,tas?Number(ui('tasSpeed').value):timeScale);
+  }
   if(tasEditor?.active)tasEditor.frame(now);
   else if(playing&&!drag){
     // Scale elapsed time only. Physics and recordings stay at 120 ticks per game second.
@@ -289,6 +301,7 @@ function frame(now){
     }
     render();
   }
+  if(debugMenu.sample)debugMenu.end(arena);
   requestAnimationFrame(frame);
 }
 function offset(event){
@@ -371,9 +384,10 @@ window.addEventListener('keydown',e=>{
     if(!e.repeat){hideUI(false);pause()}
     return;
   }
-  if(['KeyH','KeyP','KeyT','KeyM'].includes(e.code)){
+  if(['KeyH','KeyP','KeyT','KeyM','F3'].includes(e.code)){
     e.preventDefault();
     if(e.repeat)return;
+    if(e.code==='F3')debugMenu.toggle();
     if(e.code==='KeyH')hideUI(!uiHidden);
     if(e.code==='KeyT')cycleSpeed();
     if(e.code==='KeyP'){
@@ -496,6 +510,32 @@ ui('add').onclick=()=>{
 };
 ui('defaults').onclick=()=>showCycle(arena.cycle);
 let draft,editing;
+const plannerInputs={};
+for(const [title,keys] of [
+  ['Prediction and timing',['humanMs','syncMs','wallMemoryMs']],
+  ['Shared target selection',['proximity','clear','obstructed','stickiness','shield']],
+  ['Advanced attack search',['ammo','flight','bank','banks','containment','denyPeeks']],
+  ['Tower positioning',['travel','steps','spacing','positionBank','visibility']]
+]){
+  const heading=document.createElement('h4'),group=document.createElement('div');
+  heading.textContent=title;
+  group.className='options';
+  for(const key of keys){
+    const [text,,max,step]=BotProfiles.fields[key];
+    const label=document.createElement('label'),field=document.createElement(key==='denyPeeks'?'select':'input');
+    if(key==='denyPeeks')field.append(new Option('Exits only','0'),new Option('All peeks','1'));
+    else Object.assign(field,{type:'number',min:0,max,step,required:true});
+    field.oninvalid=()=>ui('plannerSettings').open=true;
+    plannerInputs[key]=field;
+    label.append(text,field);
+    group.append(label);
+  }
+  ui('plannerFields').append(heading,group);
+}
+function showPlanner(values){
+  for(const [key,value] of Object.entries(BotProfiles.preferences(values)))plannerInputs[key].value=value;
+}
+ui('resetPlanner').onclick=()=>showPlanner();
 function readTraits(){
   const optional=field=>field.value===''?null:field.valueAsNumber;
   const delays=[];
@@ -504,17 +544,20 @@ function readTraits(){
     delays.push(optional(fields.pop()));
     return fields.flatMap((field,i)=>Array(field.valueAsNumber).fill(botWeapons[i]));
   });
-  return {cycle,delays,reactionTime:optional(ui('reactionTime')),maxAttackDistance:optional(ui('maxAttackDistance')),dodge:ui('dodge').checked,followDistance:ui('range').valueAsNumber,
-    attackRhythm:ui('rhythm').valueAsNumber};
+  const planner=Object.fromEntries(Object.entries(plannerInputs).map(([k,v])=>[k,k==='denyPeeks'?Number(v.value):v.valueAsNumber]));
+  return {cycle,delays,planner,reactionTime:optional(ui('reactionTime')),maxAttackDistance:optional(ui('maxAttackDistance')),dodge:ui('dodge').checked,followDistance:ui('range').valueAsNumber,
+    attackRhythm:ui('rhythm').valueAsNumber/120};
 }
 function showTraits(traits){
+  showPlanner(traits.planner);
   const reaction=ui('reactionTime');
   reaction.required=editing===-1;
   reaction.placeholder='Shared ('+(draft.shared.reactionTime??0)+')';
   reaction.value=traits.reactionTime??(editing===-1?0:'');
   ui('dodge').checked=traits.dodge;
   ui('range').value=traits.followDistance;
-  ui('rhythm').value=traits.attackRhythm;
+  // Stored profiles and older .btbots files express rhythm in seconds.
+  ui('rhythm').value=Math.ceil(traits.attackRhythm*120-1e-9);
   ui('maxAttackDistance').value=traits.maxAttackDistance??'';
   showCycle(traits.cycle,traits.delays);
 }
@@ -522,6 +565,7 @@ function showProfile(index){
   editing=index;
   const profile=draft.profiles[index];
   ui('profile').value=String(index);
+  ui('exportBot').disabled=!profile;
   ui('botName').setCustomValidity('');
   ui('removeProfile').hidden=index<BotProfiles.defaults().length;
   ui('profileFields').hidden=!profile;
@@ -600,6 +644,55 @@ function renderSlots(){
     ui('lineup').append(group);
   }
 }
+async function exportProfiles(index){
+  if(!captureProfile())return;
+  const status=ui('botFileStatus');
+  try{
+    const file=await BotProfileFile.write(draft,index);
+    BT.download(file);
+    status.textContent='Exported '+file.name;
+  }catch(error){status.textContent=error.message}
+}
+ui('exportBot').onclick=()=>exportProfiles(editing);
+ui('exportBots').onclick=()=>exportProfiles();
+ui('starterBots').onclick=()=>{
+  if(!confirm('Replace the draft profiles and shared bot settings with the eight defaults? Cancel Arena settings to undo.'))return;
+  const {profiles,...shared}=BotProfiles.starter();
+  draft={profiles,shared,slots:{b:[],r:[]}};
+  for(const id of ['blueBots','redBots'])ui(id).value=Math.min(profiles.length,ui(id).valueAsNumber);
+  profileMenu();updateTeams();showProfile(-1);
+  ui('botFileStatus').textContent='Default roster loaded · Apply and restart to save';
+};
+ui('importBots').onclick=()=>ui('botFile').click();
+async function importProfiles(file){
+  const current=draft,status=ui('botFileStatus');
+  try{
+    if(!file||!file.name.toLowerCase().endsWith('.btbots'))throw Error('Choose one .btbots file.');
+    const data=await BotProfileFile.read(file);
+    if(current!==draft||!ui('timers').open||!captureProfile())return;
+    const {profiles,renamed,skipped}=BotProfiles.merge(draft,data);
+    const first=draft.profiles.length,added=profiles.length-first;
+    if(added){
+      draft.profiles=profiles;
+      profileMenu();
+      renderSlots();
+      showProfile(first);
+    }
+    status.textContent=[added+' imported',renamed&&renamed+' renamed',skipped&&skipped+' already here',
+      added&&'Apply and restart to save'].filter(Boolean).join(' · ');
+  }catch(error){if(current===draft)status.textContent=error.message}
+}
+ui('botFile').onchange=e=>{
+  const file=e.target.files[0];
+  e.target.value='';
+  if(file)importProfiles(file);
+};
+ui('timers').ondragover=e=>e.preventDefault();
+ui('timers').ondrop=e=>{
+  e.preventDefault();
+  const files=e.dataTransfer.files;
+  importProfiles(files.length===1?files[0]:null);
+};
 ui('addProfile').onclick=()=>{
   if(!captureProfile())return;
   let n=draft.profiles.length+1;
@@ -623,6 +716,7 @@ ui('removeProfile').onclick=()=>{
 ui('blueBots').oninput=ui('redBots').oninput=renderSlots;
 ui('settings').onclick=()=>{
   pause();
+  ui('botFileStatus').textContent='';
   ui('role').value=game.timers.role;
   ui('blueCoord').value=game.timers.coordination.b;
   ui('redCoord').value=game.timers.coordination.r;
@@ -659,6 +753,7 @@ document.querySelector('#timers form').onsubmit=e=>{
       blueBots:ui('blueBots').valueAsNumber,redBots:ui('redBots').valueAsNumber,
       respawn:ui('delay').valueAsNumber,protection:ui('shield').valueAsNumber};
     options.coordination={b:ui('blueCoord').value,r:ui('redCoord').value};
+    options.planner=draft.shared.planner;
     options.slots=BotProfiles.lineup({...options,slots:draft.slots});
     const next=arena.create(options);
     BotProfiles.save(options);

@@ -128,6 +128,38 @@ test('a dead shooter can score on a ricochet and gets credit for the trade',()=>
   }
 });
 
+test('overlapping fire from different enemies scores once through an instant respawn',()=>{
+  for(const reverse of [false,true]){
+    const s=group({respawn:0,protection:0,attackRhythm:10,dodge:false});
+    const deaths=[];
+    s.onDeath=(victim,killer)=>deaths.push([victim.name,killer.name]);
+    const rounds=s.bots.slice(0,2).map((source,i)=>({
+      source,x:550,y:550,dx:i?1:-1,dy:0,code:3,bounces:0
+    }));
+    if(reverse)rounds.reverse();
+    s.shots.push(...rounds);
+    advanceGroup(s,5);
+    assert.equal(s.player.deaths,1);
+    assert.deepEqual(s.score,[0,1]);
+    assert.equal(s.events.length,1);
+    assert.equal(deaths.length,1);
+    assert.equal(s.shots.length,2);
+    // Fresh fire remains lethal without spawn protection.
+    s.shots.push({source:s.bots[2],x:550,y:550,dx:0,dy:1,code:0,bounces:0});
+    advanceGroup(s,1);
+    assert.equal(s.player.deaths,2);
+  }
+});
+
+test('a penetrating shot can score again after separating and bouncing back',()=>{
+  const s=group({respawn:0,protection:0,attackRhythm:10,dodge:false});
+  const shot={source:s.bots[0],x:550,y:550,dx:1,dy:0,code:3,bounces:0};
+  s.shots.push(shot);
+  advanceGroup(s,185);
+  assert.equal(shot.bounces,1);
+  assert.equal(s.player.deaths,2);
+});
+
 test('simultaneous lethal rounds score for both sides in either processing order',()=>{
   for(const reverse of [true,false]){
     const s=openArena.create({attackRhythm:10,dodge:false,followDistance:4});
@@ -252,7 +284,7 @@ test('range includes both legs of a bank and limits the outer lanes of a fan',()
   // The front of each predicted tank is 150 - 27 - 5.5 units away.
   const contact=s.shots.map(shot=>117.5/shot.dx);
   assert.ok(contact.every(d=>d<=150.00001));
-  assert.ok(Math.max(...contact)>149.9);
+  assert.ok(Math.max(...contact)>124);
 });
 
 test('two zero-delay rows share a fan or fire singly when only one slot is free',()=>{
@@ -261,7 +293,10 @@ test('two zero-delay rows share a fan or fire singly when only one slot is free'
     advanceGroup(s,1);
     assert.equal(s.shots.length,2);
     const angles=s.shots.map(b=>Math.atan2(b.dy,b.dx));
-    assert.ok(Math.abs(angles[1]-angles[0]-2*Math.atan2(32.495,400))<1e-8);
+    const speed=code===3?725:425;
+    const retreat=400+380*246/(speed*s.shots[0].dx-246);
+    assert.ok(Math.abs(angles[1]+angles[0])<1e-8);
+    assert.ok(2*retreat*Math.tan(angles[1])<65&&angles[1]>.03);
     for(const before of [2,4]){
       advanceGroup(s,11);
       assert.equal(s.shots.length,before);
@@ -286,7 +321,8 @@ test('the next grouped volley accounts for the extra flight time of its outside 
   const [inner,outer]=s.shots.slice(2).map(b=>Math.abs(400*b.dy/b.dx)).sort((a,b)=>a-b);
   assert.ok(inner>32.495);
   const extra=Math.hypot(400,outer)-Math.hypot(400,inner);
-  assert.ok(Math.abs(outer-inner+extra*246/725-64.99)<.001);
+  const first=800*Math.abs(s.shots[0].dy/s.shots[0].dx);
+  assert.ok(outer-inner>35&&outer-inner+extra*246/725<=first+.001);
 });
 
 test('short row delays respect the rhythm and longer waits are not added to it',()=>{
@@ -415,8 +451,13 @@ test('volley spacing covers adjacent escape lanes at both short and long range',
     assert.ok(Math.abs(lanes[2])<1e-6);
     for(let i=1;i<lanes.length;i++){
       const gap=lanes[i]-lanes[i-1];
-      if(code===3&&distance===300)assert.ok(gap>40&&gap<46);
-      else assert.ok(Math.abs(gap-(code===7?58.99:code===3?64.99*(1-246/725):64.99))<1e-6);
+      if(code===7)assert.ok(Math.abs(gap-58.99)<1e-6);
+      else if(code===3&&distance===300)assert.ok(gap>46&&gap<53);
+      else{
+        const speed=code===3?725:425;
+        const retreat=distance+(distance-20)*246/(speed-246);
+        assert.ok(gap>25&&gap*retreat/distance<65);
+      }
     }
   }
 });

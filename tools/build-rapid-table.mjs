@@ -1,0 +1,143 @@
+// node tools/build-rapid-table.mjs
+// For each closed distance/bearing cell, search equal angular steps in
+// descending order. Each ray rotates with the bearing inside the cell.
+import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads';
+import {writeFileSync,renameSync} from 'node:fs';
+import {availableParallelism} from 'node:os';
+import {pathToFileURL} from 'node:url';
+import projectiles from '../shared/projectiles.js';
+
+const rad=Math.PI/180,speed=725/120,step=246/120,reach=27+projectiles.projectileRadius(3);
+const stride=2,sectors=45,range=3000,unit=rad/100,maxShots=80;
+const mid=4+Math.ceil((range+Math.SQRT2*reach-20)/(speed-Math.SQRT2*step)),size=2*mid+1;
+let left=new Int16Array(size),right=new Int16Array(size);
+let nextLeft=new Int16Array(size),nextRight=new Int16Array(size);
+const rx=new Float64Array(maxShots),ry=rx.slice(),error=rx.slice();
+
+// Keep the hull of each row of survivors. Filling any holes only gives
+// the defender extra options. A zero result means no certificate.
+export function solve(d,bearing,count,padding=0,low=1,high=Math.floor(16000/(count-1)),exact=false){
+  const a=bearing*rad,x=d*Math.cos(a),y=d*Math.sin(a);
+  const da=exact?0:rad/2,dd=exact?0:stride/2;
+  const start=Math.max(0,Math.floor((d-stride/2-20-Math.SQRT2*reach)/(speed+Math.SQRT2*step)));
+  const end=Math.ceil((d+stride/2+Math.SQRT2*reach-20)/(speed-Math.SQRT2*step));
+  function cover(lo,hi){
+    for(let j=0;j<count;j++){
+      const i=j-(count-1)/2,angle=a+i*(lo+hi)*unit/2;
+      rx[j]=Math.cos(angle);ry[j]=Math.sin(angle);
+      error[j]=Math.abs(i)*(hi-lo)*unit/2;
+    }
+    // Reject an entire angular interval when even its enlarged boxes
+    // miss a straight retreat. Intersect the relative-motion slabs in time.
+    for(const sy of [-step,step])for(const sx of [step,-step]){
+      let possible=false;
+      for(let j=0;j<count&&!possible;j++){
+        const width=reach-padding-dd+20*error[j]*(1+da)+1e-6;
+        const grow=speed*error[j]*(1+da);
+        let t0=0,t1=end;
+        for(let k=0;k<2;k++){
+          const dir=k?ry[j]:rx[j],delta=(k?y:x)-20*dir,v=speed*dir-(k?sy:sx);
+          for(let sign=-1;sign<=1;sign+=2){
+            const rate=sign*v-grow,limit=width+sign*delta;
+            if(rate>0)t1=Math.min(t1,limit/rate);
+            else if(rate<0)t0=Math.max(t0,limit/rate);
+            else if(limit<0)t1=-1;
+          }
+        }
+        possible=t0<=t1;
+      }
+      if(!possible)return 0;
+    }
+    left.fill(30000);right.fill(-30000);
+    let bottom=mid-start,top=mid+start;
+    left.fill(-start,bottom,top+1);right.fill(start,bottom,top+1);
+    for(let t=start+1;t<=end;t++){
+      const r=20+t*speed;
+      bottom--;top++;
+      for(let j=bottom;j<=top;j++){
+        nextLeft[j]=Math.min(left[j-1],left[j],left[j+1])-1;
+        nextRight[j]=Math.max(right[j-1],right[j],right[j+1])+1;
+      }
+      for(let i=0;i<count;i++){
+        const u=r*rx[i]-x,v=r*ry[i]-y;
+        // Relative rotation moves a hit by at most |bullet-target| * da.
+        // Expand during interval pruning, shrink at a single candidate.
+        const box=reach-padding-dd-Math.sqrt(u*u+v*v)*da-1e-6+r*error[i]*(1+da);
+        if(box<=0||Math.abs(u)>step*t+box)continue;
+        const l=Math.ceil((u-box)/step),h=Math.floor((u+box)/step);
+        if(l>h)continue;
+        const from=Math.max(bottom,mid+Math.ceil((v-box)/step));
+        const to=Math.min(top,mid+Math.floor((v+box)/step));
+        for(let k=from;k<=to;k++){
+          if(nextLeft[k]>=l&&nextLeft[k]<=h)nextLeft[k]=h+1;
+          if(nextRight[k]>=l&&nextRight[k]<=h)nextRight[k]=l-1;
+          if(nextLeft[k]>nextRight[k]){nextLeft[k]=30000;nextRight[k]=-30000}
+        }
+      }
+      while(bottom<=top&&nextLeft[bottom]>nextRight[bottom])bottom++;
+      if(bottom>top)return t;
+      while(nextLeft[top]>nextRight[top])top--;
+      nextLeft[bottom-2]=nextLeft[top+2]=nextLeft[bottom-1]=nextLeft[top+1]=30000;
+      nextRight[bottom-2]=nextRight[top+2]=nextRight[bottom-1]=nextRight[top+1]=-30000;
+      const l=left,h=right;
+      left=nextLeft;right=nextRight;nextLeft=l;nextRight=h;
+    }
+    return 0;
+  }
+  function search(l,h){
+    const tick=cover(l,h);
+    if(!tick)return 0;
+    if(l===h)return (count<<24)|(tick<<14)|l;
+    const m=(l+h)>>1;
+    return search(m+1,h)||search(l,m);
+  }
+  return search(low,high);
+}
+
+export function writeTable(data,botAxis=[]){
+  const lines=[];
+  for(let i=0;i<data.length;i+=sectors)lines.push('  '+data.slice(i,i+sectors).join(','));
+  for(let d=150+5*botAxis.length;d<=data.length*stride/(2*sectors);d+=5){
+    let value=0;
+    for(let n=Math.max(5,Math.ceil(d/72));n<=maxShots&&!value;n++)
+      value=solve(d,0,n,step/2,1,undefined,true);
+    botAxis.push(value);
+  }
+  const output=new URL('../arena/rapid-table.js',import.meta.url);
+  const temp=new URL(output.href+'.tmp');
+  writeFileSync(temp,
+    '// Generated by tools/build-rapid-table.mjs\nconst RapidTable={stride:'+stride+',sectors:'+sectors+
+    ',botAxis:['+botAxis.join(',')+'],cells:new Uint32Array([\n'+lines.join(',\n')+'\n])};\nif(typeof module!==\'undefined\')module.exports=RapidTable;\n');
+  renameSync(temp,output);
+}
+
+if(!isMainThread){
+  const data=new Uint32Array(workerData.buffer);
+  for(let i=workerData.index;i<data.length;i+=workerData.workers){
+    const d=workerData.start+(Math.floor(i/(2*sectors))+.5)*stride,bearing=(i>>1)%sectors+.5;
+    for(let n=Math.max(5,Math.ceil(d/72));n<=maxShots;n++){
+      const value=solve(d,bearing,n,i%2?step/2:0);
+      if(value){data[i]=value;break}
+    }
+  }
+  parentPort.close();
+}else if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+  const workers=Math.max(1,Math.min(4,availableParallelism()-2));
+  const prior=process.argv.includes('--resume')?(await import('../arena/rapid-table.js')).default:null;
+  let data=prior?.cells??new Uint32Array();
+  const botAxis=prior?.botAxis??[];
+  for(let start=data.length*stride/(2*sectors);start<range;start+=100){
+    const block=new Uint32Array(new SharedArrayBuffer(100/stride*sectors*8));
+    console.log(new Date().toISOString(),'Building',start/100,'to',start/100+1,'blocks');
+    await Promise.all(Array.from({length:workers},(_,index)=>new Promise((resolve,reject)=>{
+      const w=new Worker(new URL(import.meta.url),{workerData:{index,workers,start,buffer:block.buffer}});
+      w.on('error',reject);
+      w.on('exit',code=>code?reject(Error('Worker exited '+code)):resolve());
+    })));
+    const next=new Uint32Array(data.length+block.length);
+    next.set(data);next.set(block,data.length);
+    data=next;
+    writeTable(data,botAxis);
+    console.log(new Date().toISOString(),(start+100)/100,'blocks saved,',block.filter(Boolean).length,'new certified cells');
+  }
+}

@@ -4,6 +4,15 @@ import Arena from '../arena/simulation.js';
 import maps from '../arena/maps.js';
 import matrix from '../arena/tower-matrix.js';
 
+test('Tower scores the extra firing access an exit gives to the enemy',()=>{
+  const {exposureGain}=Arena.navigation;
+  const shelter={x:250,y:150},exit={x:350,y:150},ally={x:1950,y:550};
+  assert.equal(exposureGain(shelter,exit,[ally]),3);
+  assert.equal(exposureGain(exit,shelter,[ally]),0);
+  assert.equal(exposureGain(shelter,shelter,[ally]),0);
+  assert.equal(exposureGain(shelter,exit,[]),0);
+});
+
 test('only matching geometry uses the Tower position matrix, including library copies',()=>{
   assert.equal(matrix.scale,8);
   assert.equal(matrix.count,102);

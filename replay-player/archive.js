@@ -67,3 +67,35 @@ async function zipEntries(file,{include,maxEntries=65534,maxTotal=1024**3}={}){
   if(!results.length&&!include)throw Error('No .btnks or .json files in ZIP.');
   return results;
 }
+
+// Store original file bytes with standard ZIP headers and CRCs.
+async function zipArchive(files,filename){
+  const body=[],directory=[];
+  let offset=0,size=0;
+  for(const [path,file] of files){
+    const name=new TextEncoder().encode(path);
+    const local=new DataView(new ArrayBuffer(30)),central=new DataView(new ArrayBuffer(46));
+    local.setUint32(0,0x04034b50,true);
+    local.setUint16(4,20,true);
+    local.setUint16(12,33,true); // 1980-01-01
+    local.setUint32(14,crc32(new Uint8Array(await file.arrayBuffer())),true);
+    local.setUint32(18,file.size,true);
+    local.setUint32(22,file.size,true);
+    local.setUint16(26,name.length,true);
+    central.setUint32(0,0x02014b50,true);
+    central.setUint16(4,20,true);
+    new Uint8Array(central.buffer,6,26).set(new Uint8Array(local.buffer,4));
+    central.setUint32(42,offset,true);
+    body.push(local,name,file);
+    directory.push(central,name);
+    offset+=30+name.length+file.size;
+    size+=46+name.length;
+  }
+  const end=new DataView(new ArrayBuffer(22));
+  end.setUint32(0,0x06054b50,true);
+  end.setUint16(8,files.size,true);
+  end.setUint16(10,files.size,true);
+  end.setUint32(12,size,true);
+  end.setUint32(16,offset,true);
+  return new File([...body,...directory,end],filename,{type:'application/octet-stream'});
+}
