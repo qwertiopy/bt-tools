@@ -13,6 +13,41 @@ const makeModel=(changes={})=>search.model({
 });
 const point=(x,y)=>({points:[{x,y}],offset:0,reach:.25});
 
+test('first-frame masks follow projectile age across launches, shields and live offsets',()=>{
+  const points=Array.from({length:12},(_,i)=>({x:8+Math.abs(5-i),y:8}));
+  function cuts(offset,delay,reach=1.25,x=8,shield=0){
+    const model=makeModel({start:{x,y:8,shield}});
+    model.live.bullet({points,offset,reach},delay);
+    return model.live.events;
+  }
+  const base=cuts(0,0),late=cuts(0,2),live=cuts(1,0);
+  assert.strictEqual(late[8][0],base[6][0]);
+  assert.strictEqual(live[5][0],base[6][0]);
+  assert.equal(cuts(0,0,1.25,8,7)[6],undefined);
+  assert.notEqual(cuts(0,0,.25)[6][0].mask,base[6][0].mask);
+  assert.equal(cuts(0,0,1.25,9)[6][0].mask,base[6][0].mask>>1n);
+  // A later launch can reach cells outside the first launch's movement cone.
+  assert.equal(base[2],undefined);
+  assert.ok(late[4]);
+});
+
+test('cached masks match strict hitboxes on fractional grids and reflected paths',()=>{
+  const points=Array.from({length:36},(_,i)=>({x:50+Math.abs(i-16)*1.75,y:48+i*.4}));
+  for(const delay of [5,0,3])for(const offset of [0,4]){
+    const m=makeModel({start:{x:50,y:50},step:2.05,horizon:30,width:100,height:100});
+    m.live.bullet({points,reach:4.1,offset},delay);
+    for(let t=1;t<=30;t++){
+      const q=t>delay&&points[offset+t-delay-1];
+      const cut=m.live.events[t]?.[0];
+      for(let j=-t;j<=t;j++)for(let i=-t;i<=t;i++){
+        const hit=!!q&&Math.abs(50+i*2.05-q.x)<4.1&&Math.abs(50+j*2.05-q.y)<4.1;
+        const removed=!!cut&&cut.lo<=j+30&&cut.hi>=j+30&&!!(cut.mask&(1n<<BigInt(i+30)));
+        assert.equal(removed,hit);
+      }
+    }
+  }
+});
+
 test('denial timing uses the actual heading in every octant',()=>{
   for(const [speed,degrees,peek,exit] of [[725,0,10,30],[425,0,18,30],
     [725,30,12,24],[425,30,21,31],[725,45,15,15],[425,45,25,26]]){
@@ -22,6 +57,18 @@ test('denial timing uses the actual heading in every octant',()=>{
       assert.equal(interval(true),peek);
       assert.equal(interval(false),exit);
     }
+  }
+});
+
+test('straight held lines match the limiting cadence on both sides at every tenth degree',()=>{
+  for(const speed of [425/120,725/120])for(let i=0;i<=900;i++){
+    const angle=i*Math.PI/1800,x=Math.cos(angle),y=Math.sin(angle);
+    const gap=search.denialTicks(x,y,speed,2.05,65,false);
+    const first={tick:0,x:0,y:0,vx:x*speed,vy:y*speed,reach:32.5};
+    const held=tick=>[1,-1].every(side=>search.holdsLine(first,{...first,tick},
+      {x:x*600,y:y*600},0,2.05,side));
+    assert.ok(held(gap));
+    assert.ok(!held(gap+1));
   }
 });
 

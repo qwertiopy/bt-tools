@@ -18,6 +18,7 @@ main.hideUI>:not(canvas){display:none!important}
 #debugPanel svg{display:block;width:100%;height:42px;background:#060d17;border-radius:5px;overflow:hidden}
 #debugPanel dl{display:grid;grid-template-columns:1fr auto;gap:5px 3px;margin:9px 0}
 #debugPanel dd{margin:0;text-align:right}
+#debugPanel #debugTempo{grid-column:1/-1;text-align:left;overflow-wrap:anywhere;color:var(--mint)}
 #debugCounts,.debugLabel{padding-top:8px;border-top:1px solid var(--edge)}
 .debugLabel{color:var(--mint);font-weight:600}
 .tasMode #debugPanel{max-height:calc(100% - 74px);grid-row:1}
@@ -110,12 +111,12 @@ dialog{padding:22px;width:min(610px,96vw);max-height:94dvh}
 dialog h2{font-size:22px;margin-bottom:16px}
 #lineup{margin-bottom:14px;max-height:230px;overflow:auto}
 #lineup section{min-width:0;display:grid;gap:6px;align-content:start}
-#lineup section:empty{display:none}
-#lineup section:only-child,#lineup section:has(+ section:empty),#lineup section:empty+section{grid-column:1/-1}
 #lineup section>div{display:flex;align-items:center;gap:6px}
-#lineup label{min-width:0;flex:1}
-#lineup label,.profilePicker{display:flex;align-items:center;gap:6px;font-size:13px}
+#lineup .teamHeading{justify-content:space-between;font-size:14px;font-weight:600}
+.profilePicker{display:flex;align-items:center;gap:6px;font-size:13px}
 #lineup select,#profile{min-width:0;flex:1;width:0}
+#lineup select{padding:6px;font-size:13px}
+#lineup .copies{flex:0 0 58px;color:var(--mint)}
 #lineup button{font-size:12px;padding:6px 8px}
 .profilePicker{margin-top:10px}
 .profileFiles{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -135,7 +136,6 @@ dialog h2{font-size:22px;margin-bottom:16px}
 .bot-count{margin:14px 0;padding-bottom:12px;border-bottom:1px solid var(--edge)}
 .dodge{margin-top:14px}
 .dodge input{width:18px;height:18px;margin:0}
-.bot-count input{color:var(--mint)}
 .bot-count .coordHint{grid-column:1/-1;margin:0}
 .bot-count select{min-width:0;max-width:60%}
 .options{display:grid;grid-template-columns:1fr 1fr;gap:12px 24px}

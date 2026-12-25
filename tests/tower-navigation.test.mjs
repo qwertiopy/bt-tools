@@ -3,6 +3,46 @@ import assert from 'node:assert/strict';
 import Arena from '../arena/simulation.js';
 import maps from '../arena/maps.js';
 import matrix from '../arena/tower-matrix.js';
+import positions from '../arena/firing-positions.js';
+
+test('route geometry reuses exact endpoints and radius-adjusted matrix faces',()=>{
+  const routes=positions.routes(Arena.map,Arena.navigation,5.5,725/120);
+  const from={x:250,y:150},to={x:650,y:150};
+  assert.equal(routes.direct(from,to).length,400);
+  assert.strictEqual(routes.direct(from,to),routes.direct({...from},to));
+  const banks=routes.stationary(from,to,true);
+  assert.strictEqual(banks,routes.stationary({...from},to,true));
+  const top=banks.find(b=>b.axis==='y'&&b.plane===105.5);
+  assert.ok(top.low<top.high);
+  assert.equal(top.length,Math.hypot(400,89));
+  assert.equal(top.tick,Math.ceil((top.length-20)*120/725));
+  assert.equal(top.preferred,true);
+  const moved=routes.stationary({...from,x:251},to,true);
+  assert.notEqual(moved.find(b=>b.axis==='y'&&b.plane===105.5).length,top.length);
+});
+
+test('custom map routes separate exposed runs, map edges and weapon travel times',()=>{
+  const map=Array.from({length:6},()=>Array(9).fill(0));
+  map[1][1]=map[1][2]=map[1][7]=1;
+  const from={x:350,y:350},to={x:550,y:350};
+  const rapid=positions.routes(map,null,5.5,725/120);
+  const regular=positions.routes(map,null,5.5,425/120);
+  assert.ok(rapid.direct(from,to).tick<regular.direct(from,to).tick);
+  assert.ok(!rapid.stationary(from,to,false).some(b=>b.axis==='y'&&b.plane===205.5));
+  assert.ok(rapid.stationary(from,to,true).some(b=>b.axis==='y'&&b.plane===594.5));
+  assert.ok(!rapid.stationary(from,to,false).some(b=>b.axis==='y'&&b.plane===594.5));
+});
+
+test('wide route matrices keep reflections beyond the first 32 planes',()=>{
+  for(const width of [40,250]){
+    const map=Array.from({length:5},()=>Array(width).fill(0));
+    for(let x=1;x<width;x+=2)map[1][x]=1;
+    const routes=positions.routes(map,null,5.5,725/120);
+    assert.ok(routes.planes.length>32);
+    const banks=routes.stationary({x:150,y:350},{x:450,y:350},true);
+    assert.ok(banks.some(b=>b.axis==='y'&&b.plane===494.5));
+  }
+});
 
 test('Tower scores the extra firing access an exit gives to the enemy',()=>{
   const {exposureGain}=Arena.navigation;

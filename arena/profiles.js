@@ -31,7 +31,10 @@ const BotProfiles=(()=>{
     bank:['Extra cost per bank shot',0,100,.01],
     banks:['Bank routes to compare',8,32,1],
     containment:['Corner containment (%)',75,100,1],
+    positionValue:['Position denial (%)',50,100,1],
+    counterValue:['Counterattack risk (%)',60,100,1],
     denyPeeks:['Corner denial',0,1,1],
+    cornerPush:['Corner push',0,1,1],
     travel:['Travel distance weight',.55,20,.01],
     steps:['Path step cost',45,500,1],
     spacing:['Follow distance weight',2,20,.01],
@@ -101,6 +104,15 @@ const BotProfiles=(()=>{
       }
     }
     return result;
+  }
+  // Collapse consecutive copies only. Spawn order affects starting positions.
+  function lineupRows(slots){
+    const rows=[];
+    for(const [start,index] of slots.entries()){
+      if(rows.at(-1)?.index===index)rows.at(-1).count++;
+      else rows.push({start,index,count:1});
+    }
+    return rows;
   }
   function coordinationModes(value){
     const modes={b:value?.b??'independent',r:value?.r??'independent'};
@@ -182,6 +194,6 @@ const BotProfiles=(()=>{
     }
     return {profiles:validate(profiles),renamed,skipped};
   }
-  return {coordinationModes,delayTicks,defaults,starter,fields,preferences,normalize,id,validate,lineup,load,save,pack,merge};
+  return {coordinationModes,delayTicks,defaults,starter,fields,preferences,normalize,id,validate,lineup,lineupRows,load,save,pack,merge};
 })();
 if(typeof module!=='undefined')module.exports=BotProfiles;

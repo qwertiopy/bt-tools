@@ -98,6 +98,7 @@ function forMap(level){
   }
   const profiles=typeof module==='undefined'?BotProfiles:require('./profiles.js');
   const escapeSearch=typeof module==='undefined'?ArenaEscapeSearch:require('./escape-search.js');
+  const pressure=typeof module==='undefined'?positionPressure:require('./position-pressure.js');
   const life={shield:0,respawnTicks:0,deaths:0};
   function configurePlanner(bot){
     bot.planner=profiles.preferences(bot.traits.planner);
@@ -218,6 +219,7 @@ function forMap(level){
     const target=opponent(s,bot);
     const changed=target!==bot.target||target?.deaths!==bot.targetDeaths;
     if(changed){
+      bot.finish=null;
       bot.cornerRetry=null;
       bot.syncUntil=null;
       bot.searchAfter=0;
@@ -244,6 +246,7 @@ function forMap(level){
     victim.deaths++;
     victim.respawnTicks=Math.max(1,Math.round(s.timers.respawn*120));
     victim.lock=null;
+    victim.finish=null;
   }
   function revive(s,tank){
     if(tank.respawnTicks>1){tank.respawnTicks--;return}
@@ -350,9 +353,13 @@ function forMap(level){
     }
     return false;
   }
-  const navigation=(typeof module==='undefined'?firingPositions:require('./firing-positions.js'))({
-    map,blocked,halfTank,cell,center,firstWall,radius,makeShot,advanceShot,speeds
+  const positions=typeof module==='undefined'?firingPositions:require('./firing-positions.js');
+  const navigation=positions({
+    map,blocked,halfTank,cell,center,firstWall,radius,makeShot,advanceShot,speeds,sightline
   });
+  const firingRoutes={};
+  const centreHits=new WeakMap();
+  for(const code of [0,3])firingRoutes[code]=positions.routes(map,navigation,radius(code),speeds[code]/120);
   function pursue(bot,tick){
     if(bot.lock?.time)return;
     const player=navigation&&bot.reaction?bot.sighting:bot.target;
@@ -414,6 +421,7 @@ function forMap(level){
     if(!(p.x>=halfTank&&p.x<=width*100-halfTank&&p.y>=halfTank&&p.y<=map.length*100-halfTank)
       ||blocked(p,halfTank))return false;
     bot.navigation=null;
+    bot.pushReset=s.tick;
     bot.x=p.x;
     bot.y=p.y;
     for(const shot of s.shots){
@@ -596,7 +604,7 @@ function forMap(level){
     const rapidFan=code===3&&count===shotLimit;
     // A spread covers deviations from the last predictable point. Single
     // shots still track the intercept unless existing fire forces a dodge.
-    const reaction=bot.target===s.player?profiles.delayTicks(bot.planner.humanMs):bot.target.reaction;
+    const reaction=s.remainingReaction??(bot.target===s.player?profiles.delayTicks(bot.planner.humanMs):bot.target.reaction);
     const support=s.support;
     const cone=count>1||volley?.cone;
     // Two arena diagonals bound the travel time of any single bank shot.
@@ -610,7 +618,8 @@ function forMap(level){
       observed.push({...target});
     }
     // Only project dodges forced by the time this weapon reaches the target.
-    const direct=code===7?null:candidate(observed);
+    const routes=firingRoutes[code];
+    const direct=code===7?null:observed.length===1?routes.direct(bot,player):candidate(observed);
     const horizon=direct?.tick??charge;
     const covered=direct&&s.support&&count===shotLimit&&volley?.size===count&&
       coveredFan(s,bot,code,observed[Math.min(direct.tick,observed.length-1)],Math.cos(direct.angle),Math.sin(direct.angle));
@@ -628,6 +637,11 @@ function forMap(level){
         if(support)line.impact={x:bot.x,y:bot.y,dx:dir.x,dy:dir.y,time:charge,reach:halfTank+beam};
         return line;
       }
+      const impact=trace(angle,shifted,axis,plane);
+      if(!impact||impact.time<protection||split&&blocked(shifted(path[Math.min(impact.time,path.length-1)]),halfTank))return null;
+      return support?{code,angle,impact}:{code,angle};
+    }
+    function trace(angle,shifted,axis,plane){
       const shot=makeShot(bot,code,angle);
       for(let i=1;i<=limit;i++){
         const target=shifted(path[Math.min(i,path.length-1)]);
@@ -641,18 +655,28 @@ function forMap(level){
             shot['d'+axis]*(axis==='x'?Math.cos(angle):Math.sin(angle))>=0)return null;
         }
         if(result==='hit'){
-          if(i<protection||!!axis!==!!shot.bounces||split&&blocked(target,halfTank))return null;
-          if(!support)return {code,angle};
+          if(!!axis!==!!shot.bounces)return null;
           const {x,y,dx,dy}=shot;
-          return {code,angle,impact:{x,y,dx,dy,time:i,reach:halfTank+radius(code),bank:!!axis}};
+          const impact={x,y,dx,dy,time:i,reach:halfTank+radius(code),bank:!!axis};
+          if(axis)Object.assign(impact,{axis,plane});
+          return impact;
         }
       }
       return null;
     }
-    function fan({angle,length,axis,plane,tick},count){
+    function fan(route,count){
+      const {angle,length,axis,plane,tick}=route;
       // Mirrored bank distances include both legs of the planned shot.
       if(length>maxRange)return null;
-      const middle=check(angle,0,0,axis,plane);
+      let middle;
+      if(path.length===1&&code!==7){
+        // Exact endpoints, projectile and map are part of the route key.
+        // Cache only geometry. Protection and absolute release time vary.
+        if(!centreHits.has(route))centreHits.set(route,trace(angle,p=>p,axis,plane));
+        const hit=centreHits.get(route);
+        if(!hit||hit.time<protection||split&&blocked(path[0],halfTank))return null;
+        middle=support?{code,angle,impact:{...hit}}:{code,angle};
+      }else middle=check(angle,0,0,axis,plane);
       if(!middle)return null;
       // Contact is strict. At exactly two combined radii a tank can sit
       // between rounds. Keep a hundredth of a world unit of overlap.
@@ -917,18 +941,12 @@ function forMap(level){
     if(s.wallOffsets||certified||volley?.extension)return rounds;
     const compareBanks=s.routes&&bot.planner.banks>0&&count===volley?.size;
     if(!compareBanks&&(rounds.length===count||!split&&rounds.length))return rounds;
-    const banks=[];
-    for(const axis of ['x','y']){
-      const planes=new Set(walls.map(w=>w[axis]+Math.sign(bot[axis]-w[axis])*(50+r)));
-      if(split||bot.focus&&s.timers.coordination[bot.team]==='advanced'){
-        planes.add(r);
-        planes.add((axis==='x'?width:map.length)*100-r);
-      }
-      for(const plane of planes){
-        if(plane!==bot[axis])banks.push(candidate(path,axis,plane));
-      }
-    }
-    banks.sort((a,b)=>a.length-b.length);
+    const border=!!(split||bot.focus&&s.timers.coordination[bot.team]==='advanced');
+    // A moving intercept may cross several matrix cells. Solve its tick
+    // against the compiled planes instead of freezing it in the first cell.
+    const banks=path.length===1?routes.stationary(bot,path[0],border):
+      routes.planes.filter(f=>(border||!f.border)&&(bot[f.axis]-f.plane)*f.n>0)
+        .map(f=>candidate(path,f.axis,f.plane)).sort((a,b)=>a.length-b.length);
     if(compareBanks&&(!split||rounds.length===count)){
       let best=rounds,tested=0;
       for(const bank of banks){
@@ -979,6 +997,7 @@ function forMap(level){
   // short: after 48 steps, test holding the proposed escape point.
   const dodgeSteps=48;
   const forecasts=new WeakMap();
+  const trajectories=new Map();
   const directions=[[0,-1],[0,1],[-1,0],[1,0],[-1,-1],[1,-1],[-1,1],[1,1],[0,0]];
   const sameDirection=([x,y],other)=>other&&x===other[0]&&y===other[1];
   // TAS checkpoints also need the per-projectile state held outside the
@@ -994,6 +1013,14 @@ function forMap(level){
   }
   function forecast(shot){
     if(forecasts.has(shot))return forecasts.get(shot);
+    // Preview copies and identical launches share immutable points only.
+    // Each projectile and TAS branch advances its own offset.
+    const key=[shot.code,shot.x,shot.y,shot.dx,shot.dy,shot.bounces].join('/');
+    if(trajectories.has(key)){
+      const path={points:trajectories.get(key),offset:0,reach:halfTank+radius(shot.code)};
+      forecasts.set(shot,path);
+      return path;
+    }
     const copy={...shot},points=[];
     const limit=Math.ceil(2*Math.hypot(width,map.length)*100*120/speeds[shot.code])+2;
     for(let i=0;i<limit;i++){
@@ -1001,6 +1028,8 @@ function forMap(level){
       points.push({x:copy.x,y:copy.y});
     }
     const path={points,offset:0,reach:halfTank+radius(shot.code)};
+    if(trajectories.size>=128)trajectories.delete(trajectories.keys().next().value);
+    trajectories.set(key,points);
     forecasts.set(shot,path);
     return path;
   }
@@ -1225,7 +1254,12 @@ function forMap(level){
         const {corner,arrival,interval,coverage,slotTicks}=plan;
         const aim=shotTargets.get(rounds[0]);
         aim.corner=corner;
+        // A teammate taking over from a different origin has not swept
+        // that whole angle. Measure its own movement since this launch.
+        const pushers=s.bots.filter(b=>b.team===bot.team&&b.planner.cornerPush&&!b.respawnTicks)
+          .map(b=>({bot:b,x:b.x,y:b.y,life:b.deaths,reset:b.pushReset}));
         s.cornerHistory.push({corner,arrival,interval,coverage,slotTicks,source:bot,team:bot.team,
+          pushers,tangent:plan.tangent,line:plan.line,enter:plan.enter,leave:plan.leave,
           anchor:plan.side<0?rounds.at(-1):rounds[0]});
       }
       if(rounds.length>=3&&!plan.extension&&s.timers.coordination[bot.team]!=='independent')
@@ -1252,6 +1286,50 @@ function forMap(level){
       for(const beam of ally.lock.beams)if(beam.impact)lanes.push({...beam.impact,time:ally.lock.time});
     }
     return lanes;
+  }
+  // A rotating tangent uncovers space behind the corner. Charge the
+  // fraction of a collision band swept there against the normal interval.
+  // Only the opening direction matters. Closing straight along the ray
+  // already compresses arrivals and needs no additional ammunition.
+  function cornerSweep(bot,last,tangent,side,depth,reach,origin){
+    if(!bot.planner.cornerPush||bot.dodging||depth<=0||!last.tangent)return 0;
+    const from=last.pushers.find(p=>p.bot===bot&&p.life===bot.deaths&&p.reset===bot.pushReset);
+    if(!from)return 0;
+    const {x,y,dx,dy}=tangent;
+    const u=x-from.x,v=y-from.y,d=Math.hypot(u,v);
+    if(!d||Math.max(Math.abs(origin.x-from.x),Math.abs(origin.y-from.y))<1e-6)return 0;
+    // Project onto the old ray's normal. Cap by both the actual change
+    // of lane and the pusher's own turn, even across a shooter handoff.
+    const turn=(a,b)=>side*(b*dx-a*dy);
+    const swept=Math.min(turn(last.tangent.dx,last.tangent.dy),turn(u/d,v/d));
+    if(swept<=1e-8)return 0;
+    const width=(reach+last.anchor.impact.reach)*(Math.abs(dx)+Math.abs(dy));
+    return Math.min(1,depth*swept/width);
+  }
+  // Intersect the actual muzzle ray with the square collision band at
+  // the expanded corner. X-before-Y clipping can turn the chosen shot
+  // away from the geometric tangent and make this interval asymmetric.
+  function passage(shot,corner,tick,speed,reach,peeks){
+    const {dx,dy}=shot;
+    const x=corner.x-shot.x,y=corner.y-shot.y;
+    const arrival=tick+(x*dx+y*dy)/speed;
+    let enter=tick,leave=tick+(shot.cornerBounce??Infinity);
+    for(const [offset,v] of [[x,dx*speed],[y,dy*speed]]){
+      if(Math.abs(v)<1e-10){
+        if(Math.abs(offset)>=reach)return;
+        continue;
+      }
+      const centre=tick+offset/v,half=reach/Math.abs(v);
+      enter=Math.max(enter,centre-half);
+      leave=Math.min(leave,centre+half);
+    }
+    // New bullets first collide on the following tick. Edge contact
+    // alone is not a hit in the live simulation.
+    if(Math.floor(enter+1e-8)+1>=leave-1e-8)return;
+    const base=escapeSearch.denialTicks(dx,dy,speed,tankStep,2*reach,peeks);
+    const coverage=peeks?leave-enter-1e-8:base;
+    const line={x:shot.x,y:shot.y,vx:dx*speed,vy:dy*speed,tick,reach};
+    return {arrival,enter,leave,coverage,line,interval:Math.min(base,Math.floor(coverage))};
   }
   // Anchor the inside lane on a visible silhouette, with the remaining
   // rounds fanning away from cover. The target itself may be hidden.
@@ -1284,15 +1362,16 @@ function forMap(level){
       if(blocked(exit,halfTank)||firstWall(bot,{x:dx,y:dy},r)<distance-1e-6)continue;
       const gain=navigation?.exposureGain(target,exit,allies)??0;
       candidates.push({angle:Math.atan2(v,u),side,distance,gain,corner,
+        tangent:{x:cx+sx*r,y:cy+sy*r,dx,dy},depth:along-distance,
         rank:Math.hypot(cx-target.x,cy-target.y)-gain*p.visibility});
     }
     const plans=[];
-    for(const {angle,side,distance,gain,corner} of candidates.sort((a,b)=>a.rank-b.rank)){
+    for(const {angle,side,distance,gain,corner,tangent,depth} of candidates.sort((a,b)=>a.rank-b.rank)){
       if(!p.denyPeeks&&plans.some(a=>a.side===side))continue;
-      function trace(a){
-        const shot=makeShot(bot,code,a),{dx,dy}=shot;
-        const depth=x*dx+y*dy,time=Math.ceil((depth-20)/speed);
-        if(time<=0||depth>limit||firstWall(bot,{x:dx,y:dy},r)<Math.max(distance,depth))return;
+      function trace(a,origin=bot,range=distance,isAnchor=false){
+        const shot=makeShot(origin,code,a),{dx,dy}=shot;
+        const depth=(target.x-origin.x)*dx+(target.y-origin.y)*dy,time=Math.ceil((depth-20)/speed);
+        if(time<=0||depth>limit||firstWall(origin,{x:dx,y:dy},r)<Math.max(range,depth))return;
         // X moves before Y. Even a geometric tangent can clip the tile.
         const copy={...shot};
         for(let i=0;i<time;i++){
@@ -1300,27 +1379,40 @@ function forMap(level){
           if(copy.bounces)return;
         }
         shot.impact={x:copy.x,y:copy.y,dx,dy,time,reach,bank:false};
+        // A target on the near side can put the impact plane before
+        // the corner. Check the rest of the tangent through its contact.
+        if(isAnchor){
+          const end=Math.ceil((range-20+Math.SQRT2*reach)/speed);
+          for(let i=time+1;i<=end;i++){
+            advanceShot(copy,null);
+            if(copy.bounces){
+              if(i*speed+20<=range)return;
+              shot.cornerBounce=i;
+              break;
+            }
+          }
+        }
         return shot;
       }
-      let a=angle+side*1e-7,first=trace(a);
-      if(!first){
-        let lo=0,hi=Math.atan2(speed,distance);
-        first=trace(angle+side*hi);
-        if(!first)continue;
+      function anchor(origin,bearing,range){
+        let first=trace(bearing+side*1e-7,origin,range,true);
+        if(first)return first;
+        let lo=0,hi=Math.atan2(speed,range);
+        first=trace(bearing+side*hi,origin,range,true);
+        if(!first)return;
         for(let i=0;i<12;i++){
-          const mid=(lo+hi)/2,shot=trace(angle+side*mid);
+          const mid=(lo+hi)/2,shot=trace(bearing+side*mid,origin,range,true);
           if(shot){hi=mid;first=shot}else lo=mid;
         }
-        a=angle+side*hi;
+        return first;
       }
       // Align actual passage at the corner, not trigger times. Only the
       // tangent round counts, even when the row fans out into five shots.
-      const interval=escapeSearch.denialTicks(first.dx,first.dy,speed,tankStep,2*reach,p.denyPeeks);
-      // A launch must use whole ticks, but two different origins can
-      // reach this corner a fractional tick apart. Keep the full duration
-      // of contact at the anchor when checking an already booked gap.
-      const coverage=p.denyPeeks?2*reach/(speed*Math.max(Math.abs(first.dx),Math.abs(first.dy)))-1e-8:interval;
-      const arrival=s.tick+(distance-20)/speed;
+      const first=anchor(bot,angle,distance);
+      const timing=first&&passage(first,tangent,s.tick,speed,reach,p.denyPeeks);
+      if(!timing)continue;
+      let a=Math.atan2(first.dy,first.dx);
+      const {arrival,interval}=timing;
       // A slower upkeep shot can already be airborne while faster shots
       // are still needed in front of it. Launch order isn't arrival order.
       let last,future;
@@ -1331,15 +1423,50 @@ function forMap(level){
         }else if(!future||entry.arrival<future.arrival)future=entry;
       }
       if(future&&(!last&&future.arrival-arrival<interval/2||
-         last&&future.arrival-last.arrival<=Math.min(last.coverage,future.coverage))){
+         last&&future.enter<last.leave-1e-8&&future.arrival-last.arrival<=Math.min(last.coverage,future.coverage))){
         bot.cornerRetry=s.tick+1;
         continue;
       }
+      let deadline;
       if(last){
-        const remaining=Math.floor(last.arrival+Math.min(last.interval,interval)-arrival+1e-8);
-        if(remaining>0){
-          // Recheck early if the shooter moves away while waiting.
-          const retry=s.tick+Math.max(1,Math.floor(remaining/(1+Math.SQRT2*tankStep/speed)));
+        function due(pass,origin,line,beyond){
+          const sweep=cornerSweep(bot,last,line,side,beyond,reach,origin);
+          const end=last.arrival+Math.min(last.interval,pass.interval)*(1-sweep);
+          const deadline=p.denyPeeks?Math.min(end,last.leave+pass.arrival-pass.enter-1e-7):end;
+          return {deadline,sweep};
+        }
+        const current=due(timing,bot,tangent,depth);
+        deadline=current.deadline;
+        let sweep=current.sweep;
+        const remaining=deadline-arrival;
+        let wait=remaining>=1-1e-8;
+        const motion=bot.cornerStep;
+        // A one-tick wait changes flight time, bearing, denial interval
+        // and the swept space. Re-trace the next launch before deferring.
+        const review=!!motion||Math.abs(timing.line.vx-last.line.vx)>1e-8||
+          Math.abs(timing.line.vy-last.line.vy)>1e-8;
+        let projectedLine={...timing.line,tick:s.tick+1};
+        if(motion&&remaining>=0){
+          const origin={x:bot.x+motion.x,y:bot.y+motion.y};
+          if(!blocked(origin,halfTank)){
+            const u=tangent.x-origin.x,v=tangent.y-origin.y,range=Math.hypot(u,v);
+            const projected=range&&anchor(origin,Math.atan2(v,u),range);
+            const pass=projected&&passage(projected,tangent,s.tick+1,speed,reach,p.denyPeeks);
+            if(pass){
+              projectedLine=pass.line;
+              const line={...tangent,dx:u/range,dy:v/range};
+              const beyond=(target.x-line.x)*line.dx+(target.y-line.y)*line.dy;
+              const projectedDue=due(pass,origin,line,beyond);
+              sweep=projectedDue.sweep;
+              wait=pass.arrival<=projectedDue.deadline+1e-8;
+            }else wait=false;
+          }
+        }
+        // Arrival at the tangent alone says nothing about a widening
+        // gap behind it. Verify the actual next launch before waiting.
+        if(wait&&!escapeSearch.holdsLine(last.line,projectedLine,target,s.tick,tankStep,side,sweep))wait=false;
+        if(wait){
+          const retry=s.tick+(review?1:Math.max(1,Math.floor(remaining/(1+Math.SQRT2*tankStep/speed))));
           bot.cornerRetry=Math.min(bot.cornerRetry??Infinity,retry);
           continue;
         }
@@ -1361,9 +1488,9 @@ function forMap(level){
       }
       if(rounds.length!==row.length)continue;
       if(side<0)rounds.reverse();
-      const pin={index,next,row,rounds,side,gain,corner,pin:true,time:first.impact.time,
-        interval,coverage,arrival,renew:!!last,previousArrival:last?.arrival,
-        deadline:last?last.arrival+Math.min(interval,last.interval):undefined};
+      const pin={index,next,row,rounds,side,gain,corner,tangent,pin:true,time:first.impact.time,
+        ...timing,renew:!!last,previousArrival:last?.arrival,
+        deadline};
       if(!repeatsWall(s,bot,pin))plans.push(pin);
       if(!p.denyPeeks&&plans.length===2)break;
     }
@@ -1375,6 +1502,98 @@ function forMap(level){
     return {...shot.impact,code:shot.code,speed:speeds[shot.code]/120,start,
       time:shot.impact.time+start};
   }
+  // Estimate the next usable shot, including a whole configured row and
+  // any rounds which must finish bouncing before that row fits.
+  function readiness(s,tank){
+    const human=tank===s.player;
+    const row=human?[s.ammo?3:0]:tank.traits.cycle[tank.weaponIndex];
+    const code=row.includes(3)?3:row.includes(0)?0:7;
+    const locked=tank.lock?.time||0;
+    const returns=s.shots.filter(b=>b.source===tank).map(b=>{
+      const path=forecast(b);
+      return path.points.length+1-path.offset;
+    });
+    for(const b of tank.lock?.rounds||[])if(locked)returns.push(locked+forecast(b).points.length+1);
+    returns.sort((a,b)=>a-b);
+    const need=returns.length+row.length-shotLimit;
+    const ready=Math.max(0,need>0?returns[need-1]:0,human?s.reload:
+      Math.max(tank.wait,(tank.nextVolley||0)-s.tick,locked?locked+cooldown:0));
+    return {point:tank,locked,ready,code,warmup:row.includes(7)?charge:0,
+      limit:human?Infinity:(tank.traits.maxAttackDistance??Infinity)*100};
+  }
+  function sightline(from,to,code,limit){
+    const x=to.x-from.x,y=to.y-from.y,length=Math.hypot(x,y);
+    if(length>limit)return;
+    // Segment vs expanded wall, using the two map axes and the line
+    // normal. Only visibility matters here, so stop on the first block.
+    const r=50+radius(code),band=r*(Math.abs(x)+Math.abs(y));
+    const left=Math.min(from.x,to.x)-r,right=Math.max(from.x,to.x)+r;
+    const top=Math.min(from.y,to.y)-r,bottom=Math.max(from.y,to.y)+r;
+    for(const w of walls){
+      if(w.x<left||w.x>right||w.y<top||w.y>bottom)continue;
+      if(Math.abs(x*(w.y-from.y)-y*(w.x-from.x))<=band)return;
+    }
+    const edge=length?(halfTank+radius(code))*length/Math.max(Math.abs(x),Math.abs(y)):0;
+    const ticks=code===7?0:Math.max(1,Math.floor((length-edge-20)*120/speeds[code])+1);
+    return {length,ticks,bank:false,coverage:1};
+  }
+  // An optional single-shot row can intercept a valuable transition even
+  // when the ordinary intercept follows the opponent in another direction.
+  function exitPrefire(bot,start,model,choices){
+    const index=bot.weaponIndex,{cycle}=bot.traits,row=cycle[index],code=row[0];
+    if(!navigation||!model.tactics||row.length!==1||code===7||choices.some(c=>c.plan.pin))return;
+    const speed=speeds[code]/120,reach=halfTank+radius(code);
+    const d=Math.hypot(start.x-bot.x,start.y-bot.y);
+    const t=Math.ceil((d-20-reach)/speed);
+    if(t<1||t>180||d>(bot.traits.maxAttackDistance??Infinity)*100)return;
+    const prior=choices.filter(c=>c.plan.rounds?.length===1).map(c=>lane(c.plan.rounds[0]));
+    for(const point of model.exitAims(t)){
+      const route=sightline(bot,point,code,(bot.traits.maxAttackDistance??Infinity)*100);
+      if(!route||route.ticks<start.shield||route.ticks<t||route.ticks>model.horizon)continue;
+      const shot=makeShot(bot,code,Math.atan2(point.y-bot.y,point.x-bot.x));
+      const copy={...shot};
+      let time=0;
+      while(time<=route.ticks&&!copy.bounces){
+        time++;
+        if(advanceShot(copy,point)==='hit')break;
+      }
+      if(copy.bounces||time>model.horizon||!overlaps(copy,point,reach))continue;
+      shot.impact={x:copy.x,y:copy.y,dx:shot.dx,dy:shot.dy,time,reach,bank:false};
+      if(prior.some(l=>escapeSearch.overlap(l,lane(shot))))continue;
+      return {index,next:(index+1)%cycle.length,row,rounds:[shot],time,exit:true};
+    }
+  }
+  // A forecast is never permission to fire. Rebuild the terminal rays at
+  // the current muzzle, then require a fresh no-survivor check below.
+  function terminalVolley(s,bot,free){
+    const f=bot.finish;
+    if(!f||f.at!==s.tick||bot.dodging||bot.weaponIndex!==f.index||free<f.rays.length)return;
+    const choice=volleyRow(bot,f.rays.length);
+    if(!choice||choice.row.length!==f.rays.length)return;
+    const target=bot.sighting||bot.target,limit=(bot.traits.maxAttackDistance??Infinity)*100;
+    if(Math.hypot(target.x-bot.x,target.y-bot.y)>limit)return;
+    const rounds=[];
+    for(const [i,point] of f.rays.entries()){
+      const code=choice.row[i],speed=speeds[code]/120;
+      const angle=Math.atan2(point.y-bot.y,point.x-bot.x);
+      const shot=makeShot(bot,code,angle),copy={...shot};
+      const distance=Math.hypot(point.x-bot.x,point.y-bot.y);
+      const time=Math.max(1,Math.round((distance-20)/speed));
+      if(distance>limit||code!==point.code)return;
+      const {axis,plane}=point;
+      for(let t=0;t<time;t++){
+        const before=copy.bounces;
+        if(advanceShot(copy,null)==='spent')return;
+        if(copy.bounces!==before&&(!axis||Math.abs(copy[axis]-plane)>speed||
+            copy['d'+axis]*shot['d'+axis]>=0))return;
+      }
+      if(axis&&!copy.bounces)return;
+      shot.impact={x:copy.x,y:copy.y,dx:copy.dx,dy:copy.dy,time,reach:halfTank+radius(code),bank:!!axis};
+      if(axis)Object.assign(shot.impact,{axis,plane});
+      rounds.push(shot);
+    }
+    return {...choice,rounds,time:rounds[Math.floor(rounds.length/2)].impact.time,terminal:true};
+  }
   function buildOptions(s,entries,frame){
     const target=entries[0].bot.target;
     const preview={...s,shots:s.shots.slice()};
@@ -1382,6 +1601,8 @@ function forMap(level){
     const groups=[];
     for(const {bot,available,plan,routes} of entries){
       const choices=[];
+      const terminal=terminalVolley(s,bot,available);
+      if(terminal)choices.push({plan:terminal});
       if(!plan.invalid&&plan.time)choices.push({plan});
       // Zero-delay rows are optional. Compare every shorter whole-row
       // prefix too, advancing the cycle only by the rows actually used.
@@ -1405,7 +1626,7 @@ function forMap(level){
       // fans. An edge-only option is valid only with its supporting volley.
       for(let i=choices.length-1;i>=0;i--)
         if(repeatsWall(s,bot,choices[i].plan))choices.splice(i,1);
-      let tentative=choices[0];
+      let tentative=choices.find(c=>!c.plan.terminal);
       if(parent&&!plan.beams){
         const extra=planVolley({...preview,support:alliedLanes(preview,bot)},bot,available);
         if(extra.time&&!extra.invalid&&!repeatsWall(s,bot,extra)){
@@ -1462,10 +1683,15 @@ function forMap(level){
       const reaction=target===s.player?profiles.delayTicks(p.humanMs):target.reaction;
       const support=alliedLanes(s,bot);
       const react=Math.max(0,reaction-age);
-      const key=[start.x,start.y,start.shield,start.lock?.time,react,react?velocity:''].join('/');
+      const key=[start.x,start.y,start.shield,start.lock?.time,react,react?velocity:'',p.positionValue,p.counterValue].join('/');
       if(!models.has(key)){
+        const tactics=(p.positionValue||p.counterValue)?pressure({
+          start,opponent:readiness(s,target),allies:frame.allies,access:navigation?.access??sightline,
+          others:bot.reaction?[]:s.tanks.filter(t=>t.team===target.team&&t!==target&&!t.respawnTicks).map(t=>readiness(s,t)),
+          zone:navigation?.region,speeds,charge,position:p.positionValue/100,counter:p.counterValue/100
+        }):null;
         const model=escapeSearch.model({start,velocity,reaction:react,horizon,move,step:tankStep,
-          forecast,beamGap,walls,width:width*100,height:map.length*100,half:halfTank});
+          forecast,beamGap,walls,width:width*100,height:map.length*100,half:halfTank,tactics});
         for(const b of live)model.live.bullet(b);
         for(const ally of charged){
           for(const beam of ally.lock.beams)model.live.beam(ally.lock.origin,beam,ally.lock.time);
@@ -1474,12 +1700,14 @@ function forMap(level){
         models.set(key,model);
       }
       const model=models.get(key);
+      const exit=exitPrefire(bot,start,model,choices);
+      if(exit)choices.push({plan:exit});
       const candidates=[];
       const remaining=bot.dodging?0:Math.max(0,(bot.syncUntil??s.tick+bot.syncTicks)-s.tick);
       for(const choice of choices){
         const {plan,dependency}=choice;
         const waits=new Set([0]);
-        if(remaining&&!plan.extension&&!plan.pin){
+        if(remaining&&!plan.extension&&!plan.pin&&!plan.exit&&!plan.terminal){
           const later=[...support.map(a=>a.time),...groups.filter(g=>g.bot!==bot).map(g=>g.choices[0].plan.time)]
             .filter(time=>time>plan.time&&time-plan.time<=remaining);
           if(later.length)waits.add(Math.max(...later)-plan.time);
@@ -1502,9 +1730,11 @@ function forMap(level){
             return cache.get(view);
           }
           const ammo=rounds.length+(plan.beams?.length||0);
-          const cost=ammo*p.ammo+banks*p.bank+(plan.time+delay)*p.flight/120;
+          const risk=plan.beams&&model.tactics?model.tactics.chargeRisk(bot,delay):0;
+          const cost=ammo*p.ammo+banks*p.bank+(plan.time+delay)*p.flight/120+100*risk;
           const option={bot,plan,delay,model,events,ammo,cost,requires:dependency?.immediate,
             inventory:frame.inventory.get(bot),target};
+          if(plan.terminal&&!model.finishes(option))continue;
           const nextTick=delay+(plan.beams?charge:0)+Math.max(1,Math.ceil(bot.traits.attackRhythm*120));
           const occupied=option.inventory.returns.filter(t=>t>nextTick).length;
           // Marginal increase in squared slot occupancy. Spread equivalent
@@ -1555,7 +1785,8 @@ function forMap(level){
     for(const bot of inventory.keys())if(bot.lock?.time){
       for(const b of bot.lock.rounds||[])if(b.impact)lanes.push(lane(b,bot.lock.time));
     }
-    return {live,lanes,inventory,proofs:[],orbit:new Set()};
+    const allies=s.tanks.filter(t=>t.team===team&&!t.respawnTicks).map(t=>readiness(s,t));
+    return {live,lanes,inventory,allies,proofs:[],orbit:new Set()};
   }
   function commitWall(s,{pending,proof}){
     let fan;
@@ -1567,11 +1798,289 @@ function forMap(level){
       aim.proof=proof;
     }
   }
+  const tempoWindow=60;
+  // Probe the next actual changes in rapid capacity. This is a reason
+  // to wait, never a proof for a future position. Rebuild on launch.
+  function wallWait(s,frame,entries){
+    const target=entries[0].bot.target,times=new Set(),members=[];
+    for(const [bot,inv] of frame.inventory){
+      if(bot.target!==target||bot.reaction||bot.dodging||bot.lock?.time||
+          !bot.traits.cycle[bot.weaponIndex].every(c=>c===3))continue;
+      members.push(bot);
+      for(const t of [inv.readyIn,...inv.returns])if(t>0&&t<=tempoWindow)times.add(t);
+    }
+    if(!times.size||!members.length)return;
+    for(const delay of [...times].sort((a,b)=>a-b).slice(0,4)){
+      const available=new Map();
+      for(const bot of members){
+        const inv=frame.inventory.get(bot);
+        if(inv.readyIn>delay||delay-inv.readyIn>bot.syncTicks||s.tick+delay>(bot.syncUntil??Infinity))continue;
+        available.set(bot,inv.free+inv.returns.filter(t=>t<=delay).length);
+      }
+      if(!entries.some(e=>available.has(e.bot)))continue;
+      const probe={proofs:[],live:[],lanes:[],available};
+      if(!guaranteedWall(s,[...available.keys()],probe))continue;
+      const needed=probe.proofs[0].pending;
+      if(needed.some(({bot})=>entries.some(e=>e.bot===bot)))return delay;
+    }
+  }
+  // Find the earliest legal next row after each possible opening. A round
+  // still occupies its slot after an intercept, including its return leg.
+  function nextWindow(bot,inv,opening){
+    const index=opening?opening.plan.next:bot.weaponIndex;
+    const row=bot.traits.cycle[index];
+    if(row.includes(7)||bot.lock?.time||bot.dodging)return;
+    let delay=inv.readyIn;
+    const returns=inv.returns.slice();
+    if(opening){
+      delay=Math.max(1,attackDelay(bot,index),Math.ceil(bot.traits.attackRhythm*120-1e-9));
+      for(const b of opening.plan.rounds)returns.push(forecast(b).points.length+1);
+      returns.sort((a,b)=>a-b);
+    }
+    const need=row.length+returns.length-shotLimit;
+    if(need>0)delay=Math.max(delay,returns[need-1]);
+    if(!delay||delay>tempoWindow)return;
+    return {bot,index,delay,free:shotLimit-returns.filter(t=>t>delay).length};
+  }
+  // Preview on private projectile copies. Keep the last observed shooter
+  // position and let the ordinary aiming solver react to the opening fire.
+  function followUps(s,frame,first,{bot,index,delay,free},model,compareBanks=false){
+    const seen=bot.sighting||bot.target;
+    const sighting={...seen,...model.referenceAt(delay),shield:Math.max(0,seen.shield-delay),
+      lock:{time:Math.max(0,(seen.lock?.time||0)-delay)}};
+    const sample={x:seen.x,y:seen.y,ticks:delay};
+    const shooter={...bot,weaponIndex:index,sighting,sample};
+    const preview={...s,shots:[],attackHistory:s.attackHistory.slice(),
+      remainingReaction:Math.max(0,model.reaction-delay),
+      bots:s.bots.filter(b=>b.lock?.time>delay).map(b=>({...b,lock:{...b.lock,time:b.lock.time-delay}}))};
+    for(const o of first){
+      const rounds=o.plan.rounds.map(b=>({...b,impact:{...b.impact}}));
+      fireRounds(preview,{...o.bot},rounds,o.plan.extension);
+      if(rounds.length>=3&&!o.plan.extension)rememberWall(preview,o.bot,rounds);
+    }
+    const shots=[];
+    for(const b of [...frame.live,...preview.shots]){
+      const path=forecast(b);
+      if(path.offset+delay>path.points.length)continue;
+      const copy={...b,source:b.source===bot?shooter:b.source};
+      for(let t=0;t<delay;t++)advanceShot(copy,null);
+      forecasts.set(copy,{...path,offset:path.offset+delay});
+      if(shotTargets.has(b))shotTargets.set(copy,shotTargets.get(b));
+      shots.push(copy);
+    }
+    preview.shots=shots;
+    preview.tick+=delay;
+    preview.support=alliedLanes(preview,shooter);
+    if(compareBanks)preview.routes=[];
+    const plan=planVolley(preview,shooter,free);
+    const booked=frame.lanes.concat(first.flatMap(o=>o.lanes));
+    const plans=[plan];
+    for(const route of preview.routes||[]){
+      if(route.length!==plan.row.length||!route.every(b=>b.impact?.bank))continue;
+      const rounds=route.map(b=>({...makeShot(shooter,b.code,b.angle),impact:b.impact}));
+      plans.push({...plan,rounds,time:rounds[Math.floor(rounds.length/2)].impact.time,invalid:false});
+    }
+    const results=[];
+    for(const plan of plans){
+      if(!plan?.time||plan.invalid||plan.time+delay>model.horizon||repeatsWall(preview,shooter,plan))continue;
+      const rounds=plan.rounds;
+      if(!plan.extension&&rounds.length!==plan.row.length)continue;
+      const lanes=rounds.map(b=>lane(b,delay));
+      if(!plan.extension&&lanes.some(l=>booked.some(r=>escapeSearch.overlap(l,r))))continue;
+      const hazard=model.hazards();
+      for(const b of rounds)hazard.bullet(b,delay);
+      const p=bot.planner;
+      results.push({events:hazard.events,time:plan.time+delay,ammo:rounds.length,delay,bot,plan,lanes,
+        cost:rounds.length*p.ammo+rounds.filter(b=>b.impact.bank).length*p.bank+(delay+plan.time)*p.flight/120});
+    }
+    return results;
+  }
+  // Add legal edge shots alongside the future fan. The search still has
+  // to eliminate every predicted route, including backing through a gap.
+  function setupEdges(s,frame,finish,options){
+    const {bot,plan}=finish,centre=bot.sighting||bot.target;
+    // In the reflected view the last leg starts at the mirrored shooter.
+    const origin={x:bot.x,y:bot.y};
+    const {axis,plane}=plan.rounds[0].impact;
+    if(plan.rounds.some(b=>b.impact.axis!==axis||b.impact.plane!==plane))return [];
+    if(axis)origin[axis]=2*plane-origin[axis];
+    const x=centre.x-origin.x,y=centre.y-origin.y,d=Math.hypot(x,y);
+    if(!d||plan.rounds.length<2)return [];
+    const offsets=plan.rounds.map(({impact:b})=>d*(x*b.dy-y*b.dx)/(x*b.dx+y*b.dy));
+    const edges=[],seen=new Set();
+    for(const o of options){
+      const source=o.bot;
+      if(seen.has(source)||o.ammo!==1||o.plan.row.length!==1||source.dodging)continue;
+      seen.add(source);
+      const code=o.plan.row[0],p=source.planner;
+      for(const sign of [-1,1]){
+        const edge=sign<0?Math.min(...offsets):Math.max(...offsets);
+        const shift=edge+sign*(halfTank+radius(code))*1.15;
+        const point={x:centre.x-y*shift/d,y:centre.y+x*shift/d};
+        const dx=centre.x-source.x,dy=centre.y-source.y;
+        const u=point.x-source.x,v=point.y-source.y;
+        if(dx*u+dy*v<=0)continue;
+        const offset=Math.hypot(dx,dy)*(dx*v-dy*u)/(dx*u+dy*v);
+        const rounds=planRounds({...s,support:[],wallOffsets:[offset]},source,[code]);
+        if(!rounds.length)continue;
+        const time=rounds[0].impact.time,lanes=[lane(rounds[0])];
+        if(time>o.model.horizon||frame.lanes.some(l=>escapeSearch.overlap(l,lanes[0])))continue;
+        const hazard=o.model.hazards();
+        hazard.bullet(rounds[0]);
+        edges.push({...o,plan:{...o.plan,rounds,time},cost:p.ammo+time*p.flight/120,
+          lanes,events:()=>hazard.events});
+      }
+    }
+    return edges;
+  }
+  function killSequence(s,frame,groups,best,settled){
+    if(frame.inventory.size<2||!best.length||best.some(o=>o.plan.pin||o.plan.beams))return;
+    const {model,target}=best[0];
+    if(settled.size||!best.every(o=>o.target===target&&o.model===model))return;
+    const offers=groups.flat().filter(o=>o.model===model&&!o.delay&&!o.requires&&
+      !o.plan.pin&&!o.plan.extension&&!o.plan.beams&&!o.plan.terminal&&o.cost<100&&
+      o.plan.rounds.length===o.plan.row.length);
+    if(!offers.length)return;
+    const windows=[];
+    for(const [bot,inv] of frame.inventory){
+      if(bot.target!==target||bot.lock?.time||bot.dodging||bot.reaction!==best[0].bot.reaction||
+        bot.reaction&&!bot.sighting||bot.finish)continue;
+      const row=bot.traits.cycle[bot.weaponIndex];
+      if(row.includes(7)||!offers.some(o=>o.bot!==bot))continue;
+      const earliest=Math.max(0,inv.readyIn);
+      if(earliest>tempoWindow)continue;
+      const point=bot.sighting||target;
+      const flight=Math.ceil((Math.hypot(point.x-bot.x,point.y-bot.y)-20-halfTank-radius(row[0]))*120/speeds[row[0]]);
+      const gap=Math.max(...offers.filter(o=>o.bot!==bot&&!o.plan.rounds[0].impact.bank).map(o=>o.plan.time-flight));
+      const delay=Math.min(tempoWindow,earliest+bot.syncTicks,Math.max(earliest,gap));
+      if(delay<1||delay+flight>180||s.tick+delay>(bot.syncUntil??Infinity))continue;
+      const free=inv.free+inv.returns.filter(t=>t<=delay).length;
+      const choice=volleyRow(bot,free);
+      if(choice)windows.push({bot,delay,index:bot.weaponIndex,free,size:choice.row.length});
+    }
+    let winner;
+    const finishes=[];
+    for(const window of windows.sort((a,b)=>b.size-a.size||a.delay-b.delay).slice(0,2)){
+      finishes.push(...followUps(s,frame,[],window,model,true));
+    }
+    for(const finish of finishes){
+      if(finish.cost>=100||finish.plan.extension)continue;
+      const options=offers.filter(o=>o.bot!==finish.bot);
+      const end=Math.min(model.horizon,180,Math.ceil(finish.time*1.55)+5);
+      if(finish.time>end||!options.length)continue;
+      const openers=escapeSearch.setup(model,finish,[...options,...setupEdges(s,frame,finish,options)],end);
+      if(!openers)continue;
+      if(best.every(o=>!o.delay)&&!model.simulate(best.map(o=>o.events(model)),null,end,[])[end])return best;
+      const ammo=openers.reduce((n,o)=>n+o.ammo,finish.ammo);
+      const cost=openers.reduce((n,o)=>n+o.cost,finish.cost);
+      if(!winner||ammo<winner.ammo||ammo===winner.ammo&&cost<winner.cost)
+        winner={openers,finish,ammo,cost};
+    }
+    if(!winner)return;
+    const {openers,finish}=winner;
+    const {bot,delay,plan}=finish;
+    bot.finish={at:s.tick+delay,target,deaths:target.deaths,index:plan.index,team:bot.team,
+      rays:plan.rounds.map(b=>{
+        const {x,y,axis,plane,time}=b.impact;
+        if(!axis)return {code:b.code,x,y};
+        // Unfold the sampled trajectory, retaining the collision tick's
+        // rolled-back step. A stationary shooter recovers the original aim.
+        const ray={code:b.code,x,y,axis,plane};
+        ray[axis]=b[axis]+time*speeds[b.code]/120*b['d'+axis];
+        return ray;
+      }),
+      setup:openers.flatMap(o=>o.plan.rounds)};
+    if(metrics)metrics.tempo='Kill sequence · '+(winner.ammo-finish.ammo)+' now · '+bot.name+' +'+finish.ammo+' in '+delay+' ticks';
+    return openers;
+  }
+  function tempoChoice(s,frame,frontier,settled){
+    const best=frontier[0].choices;
+    if(!best.length||settled.size||frontier.length<3)return best;
+    const {model,target}=best[0];
+    // Compare like-for-like observations. Leave denial deadlines, sniper
+    // commitments and synchronized multi-target plans to the joint search.
+    const compatible=o=>o.model===model&&o.target===target&&!o.delay&&!o.plan.pin&&!o.plan.beams;
+    if(!best.every(compatible))return best;
+    const candidates=frontier.filter(f=>f.choices.length&&f.choices.every(compatible)).slice(0,3);
+    if(candidates.length<2)return best;
+    const sequences=[];
+    let start=Infinity,end=0,extended=false;
+    for(const {choices} of candidates){
+      const first={choices,events:choices.map(o=>o.events(model)),
+        cost:choices.reduce((n,o)=>n+o.cost,0)};
+      sequences.push(first);
+      for(const o of choices){
+        start=Math.min(start,o.plan.time);
+        end=Math.max(end,o.plan.time);
+      }
+      const windows=[];
+      for(const [bot,inv] of frame.inventory){
+        if(bot.target!==target||bot.reaction!==best[0].bot.reaction||bot.reaction&&!bot.sighting)continue;
+        const opening=choices.find(o=>o.bot===bot);
+        const window=nextWindow(bot,inv,opening);
+        if(window)windows.push(window);
+      }
+      for(const window of windows.sort((a,b)=>a.delay-b.delay||a.bot.index-b.bot.index).slice(0,2)){
+        const [next]=followUps(s,frame,choices,window,model);
+        if(!next)continue;
+        sequences.push({choices,events:[...first.events,next.events],cost:first.cost+next.cost,next});
+        end=Math.max(end,next.time);
+        extended=true;
+      }
+    }
+    if(!extended&&(!navigation||!model.tactics))return best;
+    // Use common checkpoints so early control and persistent containment
+    // both matter. Count each survivor once across the complete sequence.
+    end=Math.min(model.horizon,end+12);
+    const measure=new Uint8Array(end+1);
+    const spacing=Math.max(12,Math.ceil((end-start)/6));
+    for(let t=start;t<end;t+=spacing)measure[t]=1;
+    measure[end]=1;
+    const base=model.assess([],end,measure);
+    if(!base.area[end])return best;
+    let winner,high=-Infinity;
+    for(const seq of sequences){
+      const left=model.assess(seq.events,end,measure);
+      let gain=0,n=0;
+      let earliest=Infinity;
+      for(let t=start;t<=end;t++)if(measure[t]){
+        gain+=model.reduction(base,left,t);
+        earliest=Math.min(earliest,left.samples[t]?.first??Infinity);
+        n++;
+      }
+      const score=(left.area[end]?0:100)+100*gain/n-seq.cost;
+      seq.outcome=left.samples[end]&&{...left.samples[end],first:earliest};
+      if(score>high){high=score;winner=seq}
+    }
+    if(metrics){
+      const {next,choices}=winner;
+      const ammo=choices.reduce((n,o)=>n+o.ammo,0);
+      metrics.tempo=(choices[0].bot.team==='b'?'Blue':'Red')+' · '+ammo+' now'+
+        (next?' · '+next.bot.name+' +'+next.ammo+' in '+next.delay+' ticks':' · hold');
+      if(choices.some(o=>o.plan.exit))metrics.tempo+=' · exit prefire';
+      if(winner.outcome){
+        const {exits,first}=winner.outcome;
+        if(navigation)metrics.tempo+=' · '+base.samples[end].exits+' → '+exits+' exit regions';
+        if(model.tactics.counter)metrics.tempo+=' · '+(Number.isFinite(first)?'possible return ~'+first+'t':'no sampled return');
+      }
+    }
+    return winner.choices;
+  }
   function planTeam(s,team,ready,beamHits){
     const frame=teamFrame(s,team);
+    const reserved=new Set();
+    for(const bot of frame.inventory.keys()){
+      const f=bot.finish;
+      if(!f)continue;
+      const seen=bot.sighting||bot.target;
+      if(f.at<s.tick||f.team!==team||bot.target!==f.target||f.target.deaths!==f.deaths||
+          !seen||Math.hypot(seen.x-bot.x,seen.y-bot.y)>(bot.traits.maxAttackDistance??Infinity)*100||
+          bot.dodging||f.setup.some(b=>!s.shots.includes(b)))bot.finish=null;
+      else if(s.tick<f.at)reserved.add(f.target);
+    }
     const byTarget=new Map(),eligible=[];
     for(const bot of ready){
-      if(beamHits.has(bot.target))continue;
+      if(beamHits.has(bot.target)||reserved.has(bot.target))continue;
       const available=frame.inventory.get(bot).free;
       const choice=volleyRow(bot,available);
       if(!choice)continue;
@@ -1580,7 +2089,7 @@ function forMap(level){
       byTarget.get(target).push({bot,available,size:choice.row.length,
         distance:Math.hypot(bot.x-target.x,bot.y-target.y)});
     }
-    const batches=[];
+    const batches=[],waits=new Map();
     for(const [target,entries] of byTarget){
       // A preview's parent must precede its edges, independent of roster order.
       entries.sort((a,b)=>b.size-a.size||a.distance-b.distance||
@@ -1595,6 +2104,10 @@ function forMap(level){
       }
       if([...proofs].some(([proof,n])=>n===proof.count))continue;
       if(!incoming&&guaranteedWall(s,entries.map(e=>e.bot),frame))continue;
+      if(!incoming){
+        const delay=wallWait(s,frame,entries);
+        if(delay)waits.set(target,delay);
+      }
       batches.push(entries);
     }
     const groups=[];
@@ -1609,14 +2122,32 @@ function forMap(level){
       }
       groups.push(...buildOptions(s,entries,frame));
     }
-    const selected=escapeSearch.choose(groups);
+    const selected=escapeSearch.choose(groups,(frontier,settled)=>{
+      const best=frontier[0].choices;
+      for(const [target,delay] of waits){
+        const unavailable=eligible.some(bot=>bot.target===target&&
+          (bot.dodging||bot.syncTicks<delay||(bot.syncUntil??Infinity)<s.tick+delay));
+        if(unavailable||settled.has(target)||best.some(o=>o.target===target&&
+            (o.plan.pin||o.plan.beams)))waits.delete(target);
+      }
+      return waits.size?best:killSequence(s,frame,groups,best,settled)??tempoChoice(s,frame,frontier,settled);
+    });
     const actions=new Map(selected.map(o=>[o.bot,o]));
     // No individual firing decision after this point. Dependencies and
     // overlapping lanes have already been checked against the same snapshot.
     for(const wall of frame.proofs)commitWall(s,wall);
     for(const bot of eligible){
       const action=actions.get(bot);
-      if(!action){
+      if(bot.finish?.at>s.tick)continue;
+      if(bot.finish){
+        if(metrics)metrics.tempo=action?.plan.terminal?'Kill sequence · finish confirmed':'Kill sequence · replanned';
+        bot.finish=null;
+      }
+      if(waits.has(bot.target)){
+        if(metrics)metrics.tempo=(team==='b'?'Blue':'Red')+' · wall in '+waits.get(bot.target)+' ticks';
+        bot.syncUntil??=s.tick+bot.syncTicks;
+        bot.searchAfter=s.tick+Math.min(waits.get(bot.target),4);
+      }else if(!action){
         if(frame.orbit.has(bot)){bot.orbit=true;observe(s,bot,true)}
         bot.searchAfter=Math.min(bot.cornerRetry??Infinity,s.tick+4);
       }else if(action.delay){
@@ -1635,7 +2166,7 @@ function forMap(level){
     const members=[];
     for(const bot of ready){
       if(bot.reaction)continue; // A stale observation isn't a launch position.
-      const choice=volleyRow(bot,freeShots(s,bot));
+      const choice=volleyRow(bot,frame?.available?.get(bot)??freeShots(s,bot));
       if(!choice||!choice.row.every(c=>c===3))continue;
       const x=bot.target.x-bot.x,y=bot.target.y-bot.y,d=Math.hypot(x,y);
       if(!d||d>(bot.traits.maxAttackDistance??Infinity)*100+1e-7||obstructed(bot,bot.target,x,y))continue;
@@ -1955,6 +2486,14 @@ function forMap(level){
       const paths=bot.reaction?threats[bot.team].filter(p=>p.offset>=bot.reaction):threats[bot.team];
       const lines=bot.reaction?beams[bot.team].filter(b=>charge-b.tick>=bot.reaction):beams[bot.team];
       bot.dodging=free&&(paths.length>0||lines.length>0)&&dodge(bot,start,paths,lines);
+      if(s.timers.coordination[bot.team]==='advanced'){
+        const prev=bot.cornerOrigin;
+        const dx=bot.x-prev?.x,dy=bot.y-prev?.y;
+        const motion=Math.max(Math.abs(dx),Math.abs(dy));
+        bot.cornerStep=prev?.tick===s.tick-1&&motion>1e-7&&motion<=tankStep+1e-7?{x:dx,y:dy}:null;
+        bot.cornerOrigin={tick:s.tick,x:bot.x,y:bot.y};
+      }
+      if(bot.dodging&&bot.planner.cornerPush)bot.pushReset=s.tick;
       if(!bot.dodging)bot.dodgeDirection=null;
     }
     if(metrics)metrics.move+=performance.now()-moveStart;
@@ -1979,7 +2518,10 @@ function forMap(level){
     }
     if(fresh.size)for(const [bot,start] of mobile){
       if(!fresh.has(bot.team)||bot.respawnTicks||bot.lock?.time||!bot.target)continue;
-      if(dodge(bot,start,threats[bot.team],beams[bot.team]))bot.dodging=true;
+      if(dodge(bot,start,threats[bot.team],beams[bot.team])){
+        bot.dodging=true;
+        if(bot.planner.cornerPush)bot.pushReset=s.tick;
+      }
     }
   }
   function command(s,text,focus){

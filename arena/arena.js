@@ -514,7 +514,7 @@ const plannerInputs={};
 for(const [title,keys] of [
   ['Prediction and timing',['humanMs','syncMs','wallMemoryMs']],
   ['Shared target selection',['proximity','clear','obstructed','stickiness','shield']],
-  ['Advanced attack search',['ammo','flight','bank','banks','containment','denyPeeks']],
+  ['Advanced attack search',['ammo','flight','bank','banks','containment','denyPeeks','cornerPush','positionValue','counterValue']],
   ['Tower positioning',['travel','steps','spacing','positionBank','visibility']]
 ]){
   const heading=document.createElement('h4'),group=document.createElement('div');
@@ -522,8 +522,9 @@ for(const [title,keys] of [
   group.className='options';
   for(const key of keys){
     const [text,,max,step]=BotProfiles.fields[key];
-    const label=document.createElement('label'),field=document.createElement(key==='denyPeeks'?'select':'input');
+    const label=document.createElement('label'),field=document.createElement(key==='denyPeeks'||key==='cornerPush'?'select':'input');
     if(key==='denyPeeks')field.append(new Option('Exits only','0'),new Option('All peeks','1'));
+    else if(key==='cornerPush')field.append(new Option('Off','0'),new Option('On','1'));
     else Object.assign(field,{type:'number',min:0,max,step,required:true});
     field.oninvalid=()=>ui('plannerSettings').open=true;
     plannerInputs[key]=field;
@@ -544,7 +545,7 @@ function readTraits(){
     delays.push(optional(fields.pop()));
     return fields.flatMap((field,i)=>Array(field.valueAsNumber).fill(botWeapons[i]));
   });
-  const planner=Object.fromEntries(Object.entries(plannerInputs).map(([k,v])=>[k,k==='denyPeeks'?Number(v.value):v.valueAsNumber]));
+  const planner=Object.fromEntries(Object.entries(plannerInputs).map(([k,v])=>[k,v.tagName==='SELECT'?Number(v.value):v.valueAsNumber]));
   return {cycle,delays,planner,reactionTime:optional(ui('reactionTime')),maxAttackDistance:optional(ui('maxAttackDistance')),dodge:ui('dodge').checked,followDistance:ui('range').valueAsNumber,
     attackRhythm:ui('rhythm').valueAsNumber/120};
 }
@@ -592,7 +593,7 @@ function captureProfile(){
     }
     draft.profiles=profiles;
     ui('profile').options[editing+1].textContent=(editing+1)+' · '+name;
-    for(const select of ui('lineup').querySelectorAll('select'))select.options[editing].textContent=name;
+    for(const select of ui('lineup').querySelectorAll('select:not(.copies)'))select.options[editing].textContent=name;
   }
   return true;
 }
@@ -612,33 +613,50 @@ function profileMenu(){
 }
 function renderSlots(){
   const limit=arena.teamLimit(draft.profiles);
-  const count=id=>{
-    const field=ui(id);
-    field.max=limit;
-    return Math.min(limit,Math.max(0,Math.floor(field.valueAsNumber||0)));
-  };
-  const slots=BotProfiles.lineup({...draft,blueBots:count('blueBots'),redBots:count('redBots')});
+  const size=team=>Math.min(limit,Math.max(ui('role').value===team?0:1,draft.slots[team].length));
+  draft.slots=BotProfiles.lineup({...draft,blueBots:size('b'),redBots:size('r')});
   ui('lineup').replaceChildren();
   for(const team of ['b','r']){
     const group=document.createElement('section');
-    slots[team].forEach((index,i)=>{
-      draft.slots[team][i]=index;
-      const title=(team==='b'?'Blue ':'Red ')+(i+1);
-      const row=document.createElement('div'),label=document.createElement('label');
-      const select=document.createElement('select'),edit=document.createElement('button');
+    const slots=draft.slots[team],name=team==='b'?'Blue':'Red';
+    const heading=document.createElement('div'),add=document.createElement('button');
+    heading.className='teamHeading';
+    add.type='button';
+    add.textContent='+ Add bot';
+    add.setAttribute('aria-label','Add '+name+' bot');
+    add.disabled=slots.length>=limit;
+    add.onclick=()=>{
+      const used=new Set([...draft.slots.b,...draft.slots.r]);
+      const next=draft.profiles.findIndex((_,i)=>!used.has(i));
+      slots.push(next>=0?next:draft.profiles.findIndex((_,i)=>!slots.includes(i)));
+      renderSlots();
+    };
+    heading.append(name+' bots · '+slots.length,add);
+    group.append(heading);
+    BotProfiles.lineupRows(slots).forEach(({start,index,count},i)=>{
+      const title=name+' '+(i+1);
+      const row=document.createElement('div'),quantity=document.createElement('select');
+      const select=document.createElement('select');
+      const remove=document.createElement('button');
+      quantity.className='copies';
+      quantity.setAttribute('aria-label',title+' copies');
+      for(let n=1;n<=limit-slots.length+count;n++)quantity.add(new Option(n+'×',String(n)));
+      quantity.value=String(count);
+      select.setAttribute('aria-label',title+' profile');
       select.append(...draft.profiles.map((p,j)=>new Option(p.name,String(j))));
       select.value=String(index);
-      select.onchange=()=>draft.slots[team][i]=Number(select.value);
-      label.append(title,select);
-      edit.type='button';
-      edit.textContent='Edit';
-      edit.setAttribute('aria-label','Edit '+title);
-      edit.onclick=()=>{
-        if(!captureProfile())return;
-        showProfile(Number(select.value));
-        ui('botName').focus();
-      };
-      row.append(label,edit);
+      function replace(n){
+        slots.splice(start,count,...Array(n).fill(Number(select.value)));
+        renderSlots();
+      }
+      select.onchange=()=>replace(count);
+      quantity.onchange=()=>replace(Number(quantity.value));
+      remove.type='button';
+      remove.textContent='×';
+      remove.setAttribute('aria-label','Remove '+title);
+      remove.disabled=slots.length===count&&ui('role').value!==team;
+      remove.onclick=()=>replace(0);
+      row.append(quantity,select,remove);
       group.append(row);
     });
     ui('lineup').append(group);
@@ -658,8 +676,7 @@ ui('exportBots').onclick=()=>exportProfiles();
 ui('starterBots').onclick=()=>{
   if(!confirm('Replace the draft profiles and shared bot settings with the eight defaults? Cancel Arena settings to undo.'))return;
   const {profiles,...shared}=BotProfiles.starter();
-  draft={profiles,shared,slots:{b:[],r:[]}};
-  for(const id of ['blueBots','redBots'])ui(id).value=Math.min(profiles.length,ui(id).valueAsNumber);
+  draft={profiles,shared,slots:{b:Array(draft.slots.b.length),r:Array(draft.slots.r.length)}};
   profileMenu();updateTeams();showProfile(-1);
   ui('botFileStatus').textContent='Default roster loaded · Apply and restart to save';
 };
@@ -713,16 +730,12 @@ ui('removeProfile').onclick=()=>{
   renderSlots();
   showProfile(-1);
 };
-ui('blueBots').oninput=ui('redBots').oninput=renderSlots;
 ui('settings').onclick=()=>{
   pause();
   ui('botFileStatus').textContent='';
   ui('role').value=game.timers.role;
   ui('blueCoord').value=game.timers.coordination.b;
   ui('redCoord').value=game.timers.coordination.r;
-  for(const id of ['blueBots','redBots']){
-    ui(id).value=game.timers[id];
-  }
   draft={shared:game.timers,profiles:structuredClone(game.timers.profiles),slots:structuredClone(game.timers.slots)};
   updateTeams();
   ui('botName').setCustomValidity('');
@@ -736,11 +749,6 @@ ui('settings').onclick=()=>{
 ui('cancel').onclick=()=>ui('timers').close();
 function updateTeams(){
   ui('teamError').hidden=true;
-  for(const [id,team] of [['blueBots','b'],['redBots','r']]){
-    const field=ui(id);
-    field.min=ui('role').value===team?0:1;
-    if(field.valueAsNumber<Number(field.min))field.value=field.min;
-  }
   renderSlots();
 }
 ui('role').onchange=updateTeams;
@@ -750,7 +758,7 @@ document.querySelector('#timers form').onsubmit=e=>{
   try{
     const {cycle,dodge,followDistance,attackRhythm,delays,maxAttackDistance,reactionTime}=draft.shared;
     const options={cycle,dodge,followDistance,attackRhythm,delays,maxAttackDistance,reactionTime,fakePing:ui('fakePing').valueAsNumber,profiles:draft.profiles,role:ui('role').value,
-      blueBots:ui('blueBots').valueAsNumber,redBots:ui('redBots').valueAsNumber,
+      blueBots:draft.slots.b.length,redBots:draft.slots.r.length,
       respawn:ui('delay').valueAsNumber,protection:ui('shield').valueAsNumber};
     options.coordination={b:ui('blueCoord').value,r:ui('redCoord').value};
     options.planner=draft.shared.planner;

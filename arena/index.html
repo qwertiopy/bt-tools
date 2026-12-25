@@ -7,7 +7,7 @@
 <link rel="icon" href="../assets/bt.svg">
 <link rel="stylesheet" href="../shared/base.css?v=4">
 <script src="../shared/page.js"></script>
-<link rel="stylesheet" href="arena.css?v=10">
+<link rel="stylesheet" href="arena.css?v=12">
 <link rel="stylesheet" href="tas.css">
 <link rel="stylesheet" href="../shared/map-library.css">
 </head>
@@ -127,6 +127,7 @@
       <dt>Movement &amp; dodge</dt><dd id="debugMove"></dd>
       <dt>Attack planning</dt><dd id="debugAttack"></dd>
       <dt title="Wall table lookups and live escape checks per second">Lookups / rechecks</dt><dd id="debugWalls"></dd>
+      <dt>Latest tempo forecast</dt><dd id="debugTempo"></dd>
     </dl>
     <div id="debugCounts"></div>
   </aside>
@@ -164,8 +165,6 @@
     <h2 id="settingsTitle">Arena settings</h2>
     <label>Your role <select id="role"><option value="b">Play on Blue</option><option value="r">Play on Red</option><option value="spectate">Spectate</option></select></label>
     <div class="options bot-count">
-      <label>Blue bots <input id="blueBots" type="number" required min="0" step="1" value="0"></label>
-      <label>Red bots <input id="redBots" type="number" required min="1" step="1" value="1"></label>
       <label>Blue coordination <select id="blueCoord"><option value="independent">Independent</option><option value="coordinated">Coordinated</option><option value="advanced">Advanced</option></select></label>
       <label>Red coordination <select id="redCoord"><option value="independent">Independent</option><option value="coordinated">Coordinated</option><option value="advanced">Advanced</option></select></label>
       <p class="coordHint">Coordinated bots share targets and time their spreads. Advanced compares team attacks against possible dodges and saves shots when escape routes are covered.</p>
@@ -224,23 +223,24 @@
 <script src="../shared/tools.js?v=6"></script>
 <script src="../shared/projectiles.js?v=8"></script>
 <script src="../shared/theme.js?v=9"></script>
-<script src="profiles.js?v=10"></script>
+<script src="profiles.js?v=13"></script>
 <script src="../replay-player/archive.js?v=3"></script>
 <script src="profile-file.js"></script>
 <script src="rapid-table.js?v=2"></script>
 <script src="rapid-fan.js?v=4"></script>
 <script src="tower-matrix.js"></script>
-<script src="firing-positions.js?v=4"></script>
-<script src="escape-search.js?v=6"></script>
-<script src="simulation.js?v=33"></script>
+<script src="firing-positions.js?v=6"></script>
+<script src="position-pressure.js?v=1"></script>
+<script src="escape-search.js?v=11"></script>
+<script src="simulation.js?v=41"></script>
 <script src="../shared/arena-replays.js?v=2"></script>
 <script src="recorder.js?v=3"></script>
 <script src="chat.js"></script>
 <script src="../replay-player/encode.js?v=3"></script>
 <script src="tas.js?v=2"></script>
 <script src="matrix-view.js?v=2"></script>
-<script src="debug.js?v=2"></script>
-<script src="arena.js?v=18"></script>
+<script src="debug.js?v=3"></script>
+<script src="arena.js?v=21"></script>
 <script src="tas-ui.js?v=4"></script>
 </body>
 </html>

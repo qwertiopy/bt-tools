@@ -21,13 +21,15 @@ test('corner denial preferences and zero or one tick survive profile export',asy
   for(const denyPeeks of [0,1]){
     const source=draft(),traits=source.profiles[8].traits;
     traits.attackRhythm=denyPeeks/120;
-    traits.planner={denyPeeks};
+    traits.planner={denyPeeks,cornerPush:1};
     const data=await file.read(await file.write(source,8));
     assert.equal(data.profiles[0].traits.attackRhythm,traits.attackRhythm);
     assert.equal(data.profiles[0].traits.planner.denyPeeks,denyPeeks);
+    assert.equal(data.profiles[0].traits.planner.cornerPush,1);
   }
   assert.equal(profiles.preferences().denyPeeks,0);
   assert.throws(()=>profiles.preferences({denyPeeks:2}),/Invalid preference/);
+  assert.equal(profiles.preferences().cornerPush,0);
 });
 
 test('selected profile export preserves attack rows and excludes other profiles and player settings',async()=>{

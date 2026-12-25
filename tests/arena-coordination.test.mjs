@@ -18,8 +18,10 @@ function assertSealed(s){
     });
     for(const b of s.shots){
       assert.equal(b.code,3);
-      const x=t+(b.x+t*b.dx*725/120-s.player.x)/2.05;
-      const y=t+(b.y+t*b.dy*725/120-s.player.y)/2.05;
+      const age=t-(b.delay??0);
+      if(age<=0)continue;
+      const x=t+(b.x+age*b.dx*725/120-s.player.x)/2.05;
+      const y=t+(b.y+age*b.dy*725/120-s.player.y)/2.05;
       const r=32.5/2.05;
       const left=Math.max(0,Math.floor(x-r)+1),right=Math.min(2*t,Math.ceil(x+r)-1);
       if(right<left)continue;
@@ -335,6 +337,193 @@ test('advanced chooses the shortest useful prefix of optional rows',()=>{
   assert.equal(s.bots[0].weaponIndex,1);
 });
 
+function staggered(syncMs=200,humanMs=0){
+  const game=team('advanced',550,250,{followDistance:2.5,cycle:[[3,3,3],[3,3]],planner:{syncMs,humanMs}});
+  game.s.bots[0].x=500;
+  Object.assign(game.s.bots[1],{weaponIndex:1,wait:9});
+  return game;
+}
+test('Advanced waits for a staggered 3 + 2 wall within the sync budget and verifies it at launch',()=>{
+  const {s,step}=staggered();
+  step(8);
+  assert.equal(s.shots.length,0);
+  assert.equal(s.bots[0].weaponIndex,0);
+  assert.equal(s.attackHistory.length,0);
+  step();
+  assert.equal(s.shots.length,5);
+  assertSealed(s);
+  for(const match of [staggered(0),staggered(50),staggered(200,200)]){
+    match.step();
+    assert.equal(match.s.shots.length,3,'short wait budget or immediate predicted finish');
+  }
+});
+test('a lost teammate cancels a tempo hold at the next review',()=>{
+  const {s,step,arena}=staggered();
+  step();
+  arena.command(s,'/kick '+s.bots[1].name);
+  step(4);
+  assert.equal(s.shots.length,3);
+});
+test('Advanced can wait for the last occupied slot to return before firing a flexible wall',()=>{
+  const {s,step}=team('advanced',550,340,{followDistance:3.4,cycle:Array.from({length:5},()=>[3]),
+    delays:Array(5).fill(0),planner:{humanMs:0}});
+  const [source,other]=s.bots;
+  source.x=410;
+  other.wait=999;
+  s.shots.push({source,x:55,y:400,dx:-1,dy:0,code:3,bounces:1});
+  step(8);
+  assert.equal(s.shots.length,1);
+  step();
+  assert.equal(s.shots.length,5);
+  assertSealed(s);
+});
+test('a flexible opening saves a lane for the next rhythm and rechecks range through TAS rewinds',()=>{
+  const {s,step,arena}=team('advanced',550,600,{followDistance:6,maxAttackDistance:6.1,
+    cycle:Array.from({length:5},()=>[3]),delays:Array(5).fill(0),attackRhythm:.1});
+  s.bots[0].x=150;
+  s.bots[1].wait=999;
+  step();
+  assert.equal(s.shots.length,4);
+  assert.equal(s.bots[0].weaponIndex,4);
+  assert.equal(s.attackHistory.length,1);
+  const copy=arena.checkpoint(s);
+  step(11);
+  assert.equal(s.shots.length,4);
+  step();
+  assert.equal(s.shots.length,5);
+  copy.player.x+=200;
+  for(let i=0;i<12;i++)arena.step(copy);
+  assert.equal(copy.shots.length,4);
+});
+
+test('a teammate joining within the half-second horizon changes the opening volley',()=>{
+  const arena=Arena.forMap({map:Array.from({length:11},()=>Array(14).fill(0)),
+    blue_spawns:[[950,550]],red_spawns:[[350,550],[350,450]]});
+  for(const delay of [12,61]){
+    const s=arena.create({redBots:2,coordination:{r:'advanced'},followDistance:6,
+      cycle:Array.from({length:5},()=>[3]),delays:Array(5).fill(0),
+      attackRhythm:61/120,planner:{humanMs:0,syncMs:0}});
+    const partner=s.bots[1];
+    Object.assign(partner,{wait:delay+1,y:550,traits:{...s.timers,cycle:[[3,3,3]],delays:[0]}});
+    const metrics={ticks:0,move:0,attack:0,lookups:0,checks:0};
+    arena.setMetrics(metrics);
+    arena.step(s);
+    arena.setMetrics(null);
+    assert.equal(s.shots.length,delay===12?4:5);
+    if(delay===12){
+      assert.match(metrics.tempo,/Nova \+3 in 12 ticks/);
+      for(let i=0;i<12;i++)arena.step(s);
+      assert.equal(s.shots.filter(b=>b.source===partner).length,3);
+      assert.equal(s.shots.length,7);
+    }
+  }
+});
+
+function sequenceTeam(){
+  const arena=Arena.forMap({map:Array.from({length:13},()=>Array(16).fill(0)),
+    blue_spawns:[[850,650]],red_spawns:[[350,650],[350,450],[350,850]]});
+  const s=arena.create({coordination:{r:'advanced'},redBots:3,followDistance:4,cycle:[[3]],
+    delays:[0],attackRhythm:0,planner:{humanMs:0,syncMs:0,banks:0}});
+  for(const b of s.bots)Object.assign(b,{x:450,y:650});
+  const finisher=s.bots[2];
+  finisher.wait=4;
+  finisher.traits={...finisher.traits,cycle:[[3,3,3,3,3]],maxAttackDistance:4.1};
+  arena.step(s);
+  assert.equal(finisher.finish?.at,4);
+  return {arena,s,finisher};
+}
+test('two setup shots seal opposite escape lanes for a later five-rapid finish',()=>{
+  const {arena,s,finisher}=sequenceTeam();
+  const setup=s.shots.map(b=>({...b}));
+  assert.equal(setup.length,2);
+  assert.ok(setup[0].dy*setup[1].dy<0);
+  const copy=arena.checkpoint(s);
+  for(let i=0;i<3;i++){
+    assert.equal(s.shots.length,2);
+    arena.step(s);
+    arena.step(copy);
+  }
+  assert.deepEqual(arena.checkpoint(s),arena.checkpoint(copy));
+  assert.equal(finisher.finish,null);
+  const finish=s.shots.filter(b=>b.source===finisher).map(b=>({...b,delay:3}));
+  assert.equal(finish.length,5);
+  assertSealed({shots:setup.concat(finish),player:s.player});
+  for(const one of setup)assert.throws(()=>assertSealed({shots:[one,...finish],player:s.player}),/survives/);
+});
+function bankSequence(){
+  const arena=Arena.forMap({map:Array.from({length:9},()=>Array(12).fill(0)),
+    blue_spawns:[[650,60]],red_spawns:[[350,350],[350,450],[350,550]]});
+  const metrics={};
+  arena.setMetrics(metrics);
+  const s=arena.create({coordination:{r:'advanced'},redBots:3,followDistance:6,cycle:[[3]],
+    delays:[0],attackRhythm:0,planner:{humanMs:0,syncMs:0,banks:8}});
+  for(const b of s.bots)Object.assign(b,{x:500,y:60});
+  const f=s.bots[2];
+  f.wait=4;
+  f.y=50;
+  f.traits={...f.traits,cycle:[[3,3,3,3,3]],maxAttackDistance:6};
+  arena.step(s);
+  assert.equal(s.shots.length,2);
+  assert.equal(f.finish?.at,4);
+  assert.equal(f.finish.rays.length,5);
+  assert.ok(f.finish.rays.every(r=>r.axis==='y'&&r.plane===5.5));
+  return {arena,s,f,metrics};
+}
+test('a moving finisher re-aims a complete five-rapid bank even with a clear direct line',()=>{
+  const {arena,s,f,metrics}=bankSequence();
+  const start=f.x,copy=arena.checkpoint(s);
+  for(let i=0;i<3;i++){
+    arena.step(s);
+    arena.step(copy);
+  }
+  assert.notEqual(f.x,start);
+  assert.deepEqual(arena.checkpoint(s),arena.checkpoint(copy));
+  assert.match(metrics.tempo,/finish confirmed/);
+  const shots=s.shots.filter(b=>b.source===f);
+  assert.equal(shots.length,5);
+  assert.ok(shots.every(b=>b.dy<0&&b.impact.bank&&b.impact.dy>0));
+  for(let i=0;i<38;i++)arena.step(s);
+  assert.ok(shots.every(b=>b.bounces===1&&b.dy>0));
+});
+test('a reserved bank outside the new range replans a full legal direct volley',()=>{
+  const {arena,s,f,metrics}=bankSequence();
+  f.traits.maxAttackDistance=1.75;
+  for(let i=0;i<3;i++)arena.step(s);
+  assert.match(metrics.tempo,/replanned/);
+  const shots=s.shots.filter(b=>b.source===f);
+  assert.equal(shots.length,5);
+  assert.ok(shots.every(b=>!b.impact.bank));
+});
+test('a moved target cancels the scheduled finish without spending its row',()=>{
+  const {arena,s,finisher}=sequenceTeam();
+  s.player.x+=150;
+  for(let i=0;i<3;i++)arena.step(s);
+  assert.ok(!s.shots.some(b=>b.source===finisher));
+  assert.equal(finisher.finish,null);
+  assert.equal(finisher.nextVolley,undefined);
+});
+test('losing one setup shot cancels the old reservation and replaces just that lane',()=>{
+  const {arena,s,finisher}=sequenceTeam();
+  const old=finisher.finish,lost=s.shots.pop();
+  arena.step(s);
+  assert.notEqual(finisher.finish,old);
+  assert.equal(s.shots.length,2);
+  assert.equal(finisher.finish.setup.length,1);
+  assert.equal(finisher.finish.setup[0],s.shots[1]);
+  assert.ok(Math.abs(s.shots[1].dy-lost.dy)<1e-8);
+});
+test('a killed finisher drops its reservation and existing setup shots keep flying',()=>{
+  const {arena,s,finisher}=sequenceTeam();
+  const setup=s.shots.slice();
+  finisher.y+=100;
+  finisher.traits.dodge=false;
+  s.shots.push({x:finisher.x,y:finisher.y,dx:1,dy:0,code:3,source:s.player,bounces:0});
+  arena.step(s);
+  assert.ok(finisher.respawnTicks>0);
+  assert.equal(finisher.finish,null);
+  assert.ok(setup.every(b=>s.shots.includes(b)));
+});
+
 function cornerTeam(settings={},vertical=false){
   const map=Array.from({length:14},()=>Array(14).fill(0));
   const xy=(x,y)=>vertical?[y,x]:[x,y];
@@ -382,6 +571,134 @@ test('corner replacements follow the selected denial interval and respect ammo a
   }
 });
 
+test('corner push tightens both denial cadences only when the tangent sweeps new space',()=>{
+  function launches(cornerPush,denyPeeks,straight=false,rhythm=0){
+    const {s,arena}=cornerTeam({redBots:1,followDistance:1,maxAttackDistance:8,
+      attackRhythm:rhythm/120,planner:{cornerPush,denyPeeks}});
+    const bot=s.bots[0],times=[];
+    Object.assign(bot,{x:510,y:535});
+    for(let i=0;i<(straight?65:98);i++){
+      if(straight){
+        // Move directly along a ray tangent to the expanded top right corner.
+        bot.orbit=false;
+        bot.x=605+i;
+        bot.y=494.5-(805.5-bot.x)*.025;
+        bot.traits.followDistance=Math.hypot(850-bot.x,550-bot.y)/100;
+      }
+      const n=s.shots.length;
+      arena.step(s);
+      if(s.shots.length>n){
+        assert.equal(s.cornerHistory.at(-1).corner,'800/500/-1');
+        times.push(s.tick);
+      }
+    }
+    return times;
+  }
+  for(const peeks of [0,1]){
+    const normal=launches(0,peeks),push=launches(1,peeks);
+    assert.equal(push[0],normal[0]);
+    assert.ok(push[normal.length-1]<normal.at(-1));
+    assert.ok(push.length<=5);
+    assert.deepEqual(launches(1,peeks,true),launches(0,peeks,true));
+  }
+  assert.ok(launches(1,0)[1]>launches(1,1)[1]);
+  const limited=launches(1,1,false,20);
+  assert.ok(limited.length>=2&&limited.slice(1).every((t,i)=>t-limited[i]>=20));
+});
+
+// Rotate both launchers at a legal speed, moving them outwards as well.
+// Record contact from the actual projectile positions after each game step.
+function rotatingLane(code,denyPeeks,cornerPush,vertical=false,handoff=false){
+  const {s,arena}=cornerTeam({redBots:handoff?3:2,maxAttackDistance:10,cycle:[[code]],
+    attackRhythm:0,planner:{denyPeeks,cornerPush}},vertical);
+  const xy=(x,y)=>vertical?{x:y,y:x}:{x,y};
+  const key=vertical?'500/700/1':'700/500/-1';
+  const point=xy(694.5,494.5),records=new Map();
+  for(let i=0;i<260;i++){
+    const angle=(denyPeeks ? .232 : .24)-i*.001;
+    const d=denyPeeks?324+i*1.5:380+i*1.75;
+    const p=xy(694.5-d*Math.cos(angle),494.5+d*Math.sin(angle));
+    for(const b of s.bots){
+      if(i>=90){b.wait=999;continue}
+      if(i)assert.ok(Math.max(Math.abs(b.x-p.x),Math.abs(b.y-p.y))<=2.05);
+      Object.assign(b,p,{orbit:false});
+      b.traits.followDistance=Math.hypot(s.player.x-p.x,s.player.y-p.y)/100;
+    }
+    if(handoff&&i===1)records.keys().next().value.source.wait=999;
+    arena.step(s);
+    for(const h of s.cornerHistory){
+      if(h.corner===key&&!records.has(h))records.set(h,[]);
+    }
+    for(const [h,ticks] of records){
+      const b=h.anchor;
+      if(!s.shots.includes(b)||b.bounces)continue;
+      if(Math.max(Math.abs(b.x-point.x),Math.abs(b.y-point.y))<32.5)ticks.push(s.tick);
+    }
+  }
+  assert.ok(records.size>=4);
+  if(handoff)assert.ok(new Set([...records.keys()].map(h=>h.source)).size>1);
+  let prior;
+  for(const [h,ticks] of records){
+    assert.ok(ticks.length);
+    assert.equal(ticks[0],Math.floor(h.enter)+1);
+    assert.equal(ticks.at(-1),Math.ceil(h.leave)-1);
+    if(prior){
+      if(denyPeeks)assert.ok(ticks[0]<=prior.end+1,'uncovered tick at the corner');
+      assert.ok(h.arrival-prior.arrival<=Math.min(prior.interval,h.interval)+1e-8);
+    }
+    prior={arrival:h.arrival,interval:h.interval,end:ticks.at(-1)};
+  }
+}
+test('a widening tangent stops a diagonal retreat through the gap beyond the corner',()=>{
+  for(const cornerPush of [0,1])for(const live of [false,true]){
+    const {s,arena}=cornerTeam({redBots:2,maxAttackDistance:8,attackRhythm:0,
+      planner:{denyPeeks:0,cornerPush}});
+    let rows=[1n],passes=0;
+    for(let i=0;i<180;i++){
+      for(const b of s.bots){
+        Object.assign(b,{x:250,y:580-2*Math.min(i,33),orbit:false});
+        b.traits.followDistance=Math.hypot(600,550-b.y)/100;
+      }
+      arena.step(s,live&&i>=81?{x:1,y:-1}:undefined);
+      if(live||s.tick<=81)continue;
+      // Independently expand all nine inputs against the recorded shots.
+      // Removing walls also allows routes around either end of the tile.
+      const k=s.tick-81,next=Array(2*k+1).fill(0n);
+      rows.forEach((row,j)=>{
+        const neighbours=row|row<<1n|row<<2n;
+        for(let n=j;n<=j+2;n++)next[n]|=neighbours;
+      });
+      for(const b of s.shots){
+        const x=k+(b.x-850)/2.05,y=k+(b.y-550)/2.05,r=32.5/2.05;
+        const lo=Math.max(0,Math.floor(x-r)+1),hi=Math.min(k*2,Math.ceil(x+r)-1);
+        if(lo>hi)continue;
+        const band=((1n<<BigInt(hi-lo+1))-1n)<<BigInt(lo);
+        if(b.dy<0){
+          passes++;
+          for(let j=0;j<=Math.min(2*k,y-r);j++)
+            assert.equal(next[j]&band,0n,'escaped past the outer edge at tick '+s.tick);
+        }
+        for(let j=Math.max(0,Math.floor(y-r)+1);j<=2*k&&j<y+r;j++)next[j]&=~band;
+      }
+      rows=next;
+    }
+    if(live)assert.equal(s.player.deaths,1);
+    else assert.ok(passes>0);
+  }
+});
+test('rotating peek renewals cover every live tick, including the X-before-Y tangent correction',()=>{
+  for(const vertical of [false,true])for(const push of [0,1])rotatingLane(3,1,push,vertical);
+});
+test('rotating regular and rapid shots reach the corner before the exit deadline',()=>{
+  for(const code of [0,3])for(const push of [0,1])rotatingLane(code,0,push);
+});
+test('regular rounds keep rotating peek coverage through the slower flight',()=>{
+  for(const push of [0,1])rotatingLane(0,1,push);
+});
+test('a teammate can take over a rotating peek lane without missing a tick',()=>{
+  rotatingLane(3,1,1,false,true);
+});
+
 function peekTeam(positions){
   const match=cornerTeam({redBots:positions.length,planner:{denyPeeks:1},maxAttackDistance:9,attackRhythm:0});
   match.s.bots.forEach((bot,i)=>{
@@ -410,8 +727,9 @@ test('Advanced commits mixed sniper rounds at planning time and preserves them t
   assert.deepEqual(s,copy);
 });
 
-test('opposite immediate dodges do not create a one-tick double pin',()=>{
+for(const cornerPush of [0,1])test('opposite immediate dodges do not create a one-tick double pin, push '+cornerPush,()=>{
   const {s,arena}=peekTeam([[338,521],[338,521],[335,521]]);
+  for(const b of s.bots)b.planner.cornerPush=cornerPush;
   s.shots.push({source:s.player,x:336.5,y:440,dx:0,dy:1,bounces:0,code:3});
   arena.step(s);
   assert.ok(s.bots.every(b=>b.dodging));

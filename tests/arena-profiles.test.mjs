@@ -12,6 +12,20 @@ function roster(){
   slots[1]={name:'Nova Prime',traits:{followDistance:4,attackRhythm:.25,dodge:false,cycle:[[3]]}};
   return slots;
 }
+test('lineup rows preserve spawn order and three copies per side spawn separately',()=>{
+  assert.deepEqual(profiles.lineupRows([2,2,0,2]),[
+    {start:0,index:2,count:2},{start:2,index:0,count:1},{start:3,index:2,count:1}
+  ]);
+  const slots={b:[0,0,0],r:[1,1,1]};
+  const s=map.create({...profiles.starter(),role:'spectate',blueBots:3,redBots:3,slots});
+  for(const [team,name] of [['b','Ares'],['r','Athena']]){
+    const rows=profiles.lineupRows(s.timers.slots[team]);
+    assert.equal(rows.length,1);
+    assert.equal(rows[0].count,3);
+    assert.deepEqual(s.bots.filter(bot=>bot.team===team).map(bot=>bot.name),[name,name+' #2',name+' #3']);
+  }
+});
+
 test('custom bots inherit shared reaction time unless explicitly overridden, including on spawn',()=>{
   const profiles=roster();
   profiles[2].traits={...profiles[1].traits,reactionTime:0};

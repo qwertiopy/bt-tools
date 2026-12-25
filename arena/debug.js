@@ -15,7 +15,7 @@ function performanceWindow(){
     const times=frames.map(f=>f.dt).sort((a,b)=>a-b);
     return {frames,peak,fps:n*rate,mean:elapsed/n,p95:times[Math.ceil(.95*n)-1],
       ticks:sum('ticks')*rate,sim:sum('sim')/n,render:sum('render')/n,
-      move:sum('move')/n,attack:sum('attack')/n,
+      move:sum('move')/n,attack:sum('attack')/n,tempo:frames.findLast(f=>f.tempo)?.tempo,
       lookups:sum('lookups')*rate,checks:sum('checks')*rate};
   }
   return {clear,push,read};
@@ -65,6 +65,7 @@ function arenaDebug(ui){
     for(const key of ['Peak','Sim','Render','Move','Attack'])
       show(key,stats?ms(stats[key.toLowerCase()]):'—');
     show('Walls',stats?stats.lookups.toFixed(1)+' / '+stats.checks.toFixed(1)+' per s':'—');
+    show('Tempo',stats?.tempo||'—');
     const count=(n,label)=>n+' '+label+(n===1?'':'s');
     show('Counts',count(game.bots.length,'bot')+' · '+count(game.shots.length,'shot')+' · Tick '+game.tick);
     const frames=stats?.frames||[],end=frames.at(-1)?.time;
